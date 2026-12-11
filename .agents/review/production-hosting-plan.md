@@ -3,9 +3,9 @@
 **Status (2026-12-11).** Drafted on the owner's request to run this app as a
 supervised, always-on service on one of the owner's own servers and list it in
 the owner's home portal. Planning only: no code in this plan is approved.
-Awaiting the owner's rulings H1–H4 below and an explicit go. The 2026-07-26
-cross-harness decision applies to any review of this plan; the review record is
-at the end.
+Awaiting the owner's rulings H1–H4 below and an explicit go. Revised after
+Codex's openreview (acceptable with changes, all adopted); the review record
+and its provenance are at the end.
 
 **Where the host side lives.** Choosing the server, its account, service unit,
 data location, backups, upgrade scripts, root steps and the portal entry is
@@ -20,12 +20,16 @@ including this plan and its review record.
 In scope: the app-side changes a supervised production deployment needs and
 the documentation an operator follows.
 
+- A0: the entry-point guard compares real paths, so the server also starts
+  when launched through a symlinked path.
 - A1: an unauthenticated health endpoint the deploy tooling and the portal
   can poll.
 - A2: README hosting guidance, and a correction of the stale Ollama section.
-- A3: the Docker Compose file passes `ADMIN_SECRET` (today `/admin` is
+- A3: Docker: a `.dockerignore` so the image never carries `.env`, data or
+  Git history, and the Compose file passes `ADMIN_SECRET` (today `/admin` is
   unusable in that deployment).
-- A4: only if H1 is ruled "open": an explicit open-access production mode.
+- A4: only if H1 is ruled "open": an explicit open-access production mode,
+  for native installations only.
 
 Non-goals: gameplay, rules, UI or provider behaviour; the pending gameplay
 verification run and the open playtests (they gate game quality, not hosting:
@@ -46,9 +50,10 @@ there is still no shipped or player-validated game.
   both secrets — no code change; seat isolation for a future remote player
   keeps working; (b) open access on the owner's private network — A4 adds an
   explicit `ACCESS_MODE=open` production mode with no token and no admin
-  password; anyone who can reach the server is the host and the admin, a seat
-  player who omits their seat token is the host, and both secrets must be set
-  before anyone else plays. Recommendation: (a).
+  password, for native installations (Compose keeps requiring
+  `ACCESS_SECRET`); anyone who can reach the server is the host and the
+  admin, a seat player who omits their seat token is the host, and both
+  secrets must be set before anyone else plays. Recommendation: (a).
 - **H2 — Open items before hosting.** Context: `.agents/state.md` lists the
   non-production `baseUrl`/`ollamaUrl` hardening as optional and unapproved,
   and the gameplay-only run as awaiting approval. In production mode the first
@@ -78,6 +83,12 @@ there is still no shipped or player-validated game.
   `fsevents`) install scripts. The suite passed on Node 26.12.1 (state, 2026-10-23).
 - Listening: `app.listen(PORT)` on every address (dual-stack), default 3000.
   Plain HTTP; TLS is the operator's (README "Hosting beyond your LAN").
+- Entry point: `server.js` calls `startServer()` only when
+  `path.resolve(process.argv[1])` equals `fileURLToPath(import.meta.url)`.
+  Node gives the module's real path but `argv[1]` unresolved, so
+  `node /path/through/a/symlink/server.js` exits without listening, while
+  `node server.js` run from inside the real folder starts (checked with a
+  scratch symlink and Node 26.14, 2026-12-11).
 - Data: `RPG_DB_PATH` or `<app>/data/rpg_engine.db` (WAL mode, so also
   `-wal`/`-shm` files); narration audio under `<app>/data/audio/`
   (`audio-store.js`), generated images under `<app>/data/images/`
@@ -130,7 +141,11 @@ there is still no shipped or player-validated game.
 - Docker: the image (`node:22-slim`) has no Claude Code CLI, so the
   `claude-code` provider cannot work in it; `docker-compose.yml` sets
   `NODE_ENV=production` but does not pass `ADMIN_SECRET`, so `/admin` is
-  always 403 there, and it still defaults `AI_PROVIDER=gemini`.
+  always 403 there, and it still defaults `AI_PROVIDER=gemini`. The
+  Dockerfile copies the whole build context (`COPY . .`) and there is no
+  `.dockerignore`, so a configured checkout's `.env`, `data/` and `.git` go
+  into the image layers. Compose requires a non-empty `ACCESS_SECRET` at
+  interpolation.
 - Tests: `node test.js` sets `RPG_DB_PATH` to a temp file before any
   dynamic import of `db.js`, imports `server.js` (so a `.env` in the working
   directory would be read), listens only on `127.0.0.1:0`, and never imports
@@ -139,10 +154,25 @@ there is still no shipped or player-validated game.
 
 ## Slices
 
-One slice per commit, each with its records. Order: A1, A2, A3; A4 only after
-H1 = (b). Verification entry point: `node test.js` (repo guidance); docs-only
-slices: `git diff --check`. No slice touches `public/styles.css` or
+One slice per commit, each with its records. Order: A0, A1, A2, A3; A4 only
+after H1 = (b). Verification entry point: `node test.js` (repo guidance);
+docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
 `public/theme-vars.js`, so the browser suite is not required.
+
+### A0 — Entry-point guard through symlinks
+
+- `export function isEntryPoint(argv1, moduleUrl)` in `server.js`: `false`
+  when `argv1` is empty; otherwise `fs.realpathSync(path.resolve(argv1)) ===
+  fs.realpathSync(fileURLToPath(moduleUrl))`, `false` if either `realpath`
+  throws. The guard at the end of `server.js` becomes
+  `if (isEntryPoint(process.argv[1], import.meta.url))`.
+- Tests in `test.js`: a temp folder holding a file and a symlinked folder
+  pointing at it → `true` for the path through the link and for the real
+  path; another file → `false`; empty or missing `argv1` → `false`; a
+  missing file → `false`.
+- Bite proof: restore the old `path.resolve(...) === fileURLToPath(...)`
+  comparison inside `isEntryPoint` → the symlink case fails; restore.
+- Verify: `node test.js`; `git diff --check`.
 
 ### A1 — `GET /healthz`
 
@@ -153,8 +183,12 @@ slices: `git diff --check`. No slice touches `public/styles.css` or
   timeout; `503 {"ok":false,"revision":R}` when it rejects or times out. No
   error text, configuration, provider status, path or secret in the body.
 - Probe: `app.locals.healthProbe`, default `() => db.get('SELECT 1 AS ok')`;
-  timeout `app.locals.healthTimeoutMs`, default 5000. Both overridable for
-  tests only.
+  timeout `app.locals.healthTimeoutMs`, default 2000 (shorter than the 5 s a
+  caller should allow; A2 says so). Both overridable for tests only. At most
+  one probe is outstanding: a request arriving while a probe is pending
+  waits on that same promise (with its own timeout) instead of queuing
+  another database read behind application work; the shared promise is
+  cleared when it settles.
 - `R`: `export function readRevision(appDir)` returns the trimmed content of
   `<appDir>/REVISION` when it matches `^[0-9a-f]{40}$`, else `null`; read once
   at module load into `app.locals.revision`. Deploy tooling writes `REVISION`
@@ -165,9 +199,13 @@ slices: `git diff --check`. No slice touches `public/styles.css` or
   the SHA, malformed or missing → `null`; the route echoes
   `app.locals.revision`; (3) a rejecting probe → 503, `ok: false`, body has
   exactly the two keys; (4) a never-settling probe with `healthTimeoutMs` 50 →
-  503 within one second. Restore `app.locals` after each test.
+  503 within one second; (5) five concurrent requests while one probe is
+  pending call the probe once; after it settles, the next request calls it
+  again; (6) a probe that resolves after 30 ms with `healthTimeoutMs` 200 →
+  200. Restore `app.locals` after each test.
 - Bite proof: remove the route → (1) fails; make the handler answer 200
-  regardless of the probe → (3) and (4) fail; restore.
+  regardless of the probe → (3) and (4) fail; start a new probe per request
+  → (5) fails; restore.
 - Verify: `node test.js`; `git diff --check`.
 
 ### A2 — README hosting guidance
@@ -180,30 +218,46 @@ slices: `git diff --check`. No slice touches `public/styles.css` or
   `PATH` lacks `claude`, and that the provider needs an interactive
   `claude auth login` of the service account (`setup-token` logins are
   refused); `TRUST_PROXY` set to the proxy's address only when its source
-  address is stable; `/healthz`; what `data/` holds and that it may be a
-  symlink to a persistent directory; backup (a filesystem snapshot, or
-  `sqlite3 data/rpg_engine.db ".backup <file>"` plus `data/audio` and
-  `data/images`); upgrade (`npm ci`, `node test.js` in a directory without
-  `.env`, `npm prune --omit=dev`, restart; copy the database first because
-  migrations run at start and are not reversible); a generic systemd unit
-  example.
+  address is stable; `/healthz` (callers allow at least 5 s; it answers
+  within about 2 s); what `data/` holds and that it may be a symlink to a
+  persistent directory; backup: the database the service actually uses (the
+  service environment's `RPG_DB_PATH` when set, else `data/rpg_engine.db`)
+  together with `data/audio` and `data/images`, taken as one unit — either a
+  copy of the whole stopped data folder, or a filesystem snapshot, or
+  `sqlite3 <that database> ".backup <file>"` with the media copied in the
+  same stop — and a restore checked by opening a known campaign; upgrade
+  (`npm ci`, `node test.js` in a directory without `.env`, `npm prune
+  --omit=dev`, then restart; copy the data first because migrations run at
+  start and are not reversible); a generic systemd unit example whose
+  `WorkingDirectory` is the app folder and whose command is `node
+  server.js`.
 - Rewrite "Using Local Models (Ollama Configuration)": the server, not the
   browser, calls Ollama (no CORS setting needed); configure providers in
   `/admin`; in production `OLLAMA_URL` is the endpoint and a LAN address is
   allowed only at that origin; an Ollama on another machine must listen
   beyond loopback (`OLLAMA_HOST`).
 - "Docker Installation": the image cannot use the `claude-code` provider;
-  set `ADMIN_SECRET` (after A3).
+  set `ADMIN_SECRET` (after A3); the open-access mode (A4, if adopted) is
+  not offered through Compose.
 - Verify: `git diff --check`.
 
-### A3 — Compose passes `ADMIN_SECRET`
+### A3 — Docker build context and Compose
 
+- New `.dockerignore`: `.env`, `.env.*`, `data/`, `*.db`, `*.db-journal`,
+  `*.db-wal`, `*.db-shm`, `.git`, `node_modules`, `desktop/src-tauri/target`,
+  `.claude/settings.local.json`, `.agents/review/harnesses.local.json`,
+  `REVISION`.
 - `docker-compose.yml`: add `ADMIN_SECRET=${ADMIN_SECRET:-}` and
-  `TRUST_PROXY=${TRUST_PROXY:-}` to `environment`. No other change.
-- Verify: `git diff --check`. Not runnable here: `docker compose config` and
-  a build (no container runtime on the authoring host); say so in the commit.
+  `TRUST_PROXY=${TRUST_PROXY:-}` to `environment`. No other change; the
+  required `ACCESS_SECRET` stays.
+- Verify: `git diff --check`. Not runnable here (no container runtime on the
+  authoring host): `docker compose config`, and a build from a checkout
+  holding a dummy `.env` and `data/marker` followed by
+  `docker run --rm <image> ls -a /usr/src/app /usr/src/app/data`, which must
+  show neither; say so in the commit and leave that check to the first
+  Docker host.
 
-### A4 — Open-access production mode (only if H1 = (b))
+### A4 — Open-access production mode (only if H1 = (b); native only)
 
 - `ACCESS_MODE` environment value: unset or `secrets` = today's behaviour;
   `open` = in production, `startServer` does not require `ACCESS_SECRET` and
@@ -215,6 +269,7 @@ slices: `git diff --check`. No slice touches `public/styles.css` or
   throws without `ACCESS_SECRET`; `open` with `ACCESS_SECRET` set throws; an
   unknown value throws; seat tokens still authenticate as seats in `open`.
   Bite proof for each guard.
+- `docker-compose.yml` is not changed: it keeps requiring `ACCESS_SECRET`.
 - Verify: `node test.js`; README (A2) updated in the same slice.
 
 ## Records
@@ -226,4 +281,31 @@ slices: `git diff --check`. No slice touches `public/styles.css` or
 
 ## Review
 
-(none yet)
+Dispatched on the orchestrating session's instruction for this work, which
+named Codex `gpt-6.2-astra` at `xhigh` as the owner's reviewer. The 2026-07-26
+decision makes external review opt-in by the owner's explicit naming; this
+record is provenance for the owner and no standing opt-in. Material changes
+were adopted into this unapproved draft by the planning agent; the owner's
+approval of the plan is what approves them.
+
+- openreview codex (`gpt-6.2-astra` @ xhigh, grade unspecified) over
+  `24f32fb244fbe65b6a8f2dc7e9b4d0687dccfcb5..428dbced3e8d32a6b7606d4ecce01a129b8f9a51`:
+  acceptable_with_changes. `codex exec` (codex-cli 0.174.0) `-m
+  gpt-6.2-astra -c model_reasoning_effort=xhigh -s read-only --ephemeral
+  --ignore-user-config --json`, prompt on stdin; 2026-12-11
+  23:36:35–23:39:13 UTC; resolved model not reported in the event stream.
+  Capability proof: read `AGENTS.md`, ran `git rev-parse HEAD` (the pinned
+  head); envelope schema-valid, both pins exact, `capability_ok: true`; every
+  command it ran was a read. Material changes, all adopted: (1) align the
+  service command with the entry-point guard and verify it through a symlink
+  — new slice A0 and the Facts entry; A2's unit example runs `node server.js`
+  from the app folder; (2) keep credentials and data out of the Docker build
+  context — A3's `.dockerignore`; (3) back up the effective `RPG_DB_PATH` and
+  check a restored campaign — A2; (4) a health deadline below the caller's
+  and one outstanding probe — A1 (2 s, single-flight, tests 5–6); (5) the
+  open-access mode and Compose — A4 is native-only, stated in H1 and A2.
+  Findings: five (HIGH: service command skips startup; HIGH: Compose image
+  can carry `.env` and data; HIGH: backup can copy the wrong database;
+  MEDIUM: probe and caller deadlines; MEDIUM: Compose cannot select open
+  mode) — admitted, each the same defect as a material change above, and
+  repaired in this plan; no code exists yet.

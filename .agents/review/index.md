@@ -3,6 +3,16 @@
 Current workflow: see the 2026-07-26 cross-harness review decision in `.agents/decisions.md`.
 Per-finding detail: see `.agents/review/findings/<id>.md`.
 
+## Openreview — production hosting plan (2026-12-11)
+
+Dispatched on the orchestrating session's instruction naming Codex as the owner's reviewer for
+this work; provenance and dispositions live in `.agents/review/production-hosting-plan.md`,
+Review. `openreview codex (gpt-6.2-astra @ xhigh, grade unspecified) over
+24f32fb244fbe65b6a8f2dc7e9b4d0687dccfcb5..428dbced3e8d32a6b7606d4ecce01a129b8f9a51:
+acceptable_with_changes` — entry-point guard vs. service command; Docker build context; effective
+database path in backups; health deadlines; open mode and Compose. All adopted into the unapproved
+draft; later confirmation passes are recorded in the plan.
+
 ## Openreview — three closed rules-system variants (2026-08-02)
 
 Owner-requested exactly one unprimed Fable review of `dadc64a4f65a74f4a906260f092415cafd3f214c..54bf01ba68a28824d09024a9dc84cc67d4c4c579`. Reviewer: claude / claude-fable-5 / high / frontier, competitive — `high` is the owner's explicit per-invocation override of the generic openreview maximum, inline and session-only. Claude Code 2.1.220 returned a schema-valid `findings` envelope with both SHA pins exact and `capability_ok: true`; result UUID `b77edcf8-a790-4343-ac1f-67c9512eb8e6`, session `4a7ab2bb-27fd-456e-b64f-9308b466373d`. No follow-up review or schema re-emission was sent.

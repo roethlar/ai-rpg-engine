@@ -8,8 +8,9 @@ to `docs/history/state-archive.md`.
 
 - **PRODUCTION HOSTING IS PLANNED, NOT APPROVED (2026-12-11).** The owner asked to run the app
   as an always-on service on one of the owner's own servers and list it in the owner's portal.
-  `.agents/review/production-hosting-plan.md` owns the app-side scope (health endpoint, hosting
-  docs, Compose `ADMIN_SECRET`, an optional open-access mode) and owner decisions H1–H4; the
+  `.agents/review/production-hosting-plan.md` owns the app-side scope (entry-point guard, health
+  endpoint, hosting docs, Docker build context and Compose `ADMIN_SECRET`, an optional
+  open-access mode) and owner decisions H1–H4; the
   host side lives in the owner's private host-configuration repository, never here (public
   mirror). No code is approved; hosting does not make the game shipped or validated.
 - **Root npm advisories cleared (2026-10-23, owner sweep go).** `npm audit fix`
