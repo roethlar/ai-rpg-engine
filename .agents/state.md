@@ -6,6 +6,12 @@ to `docs/history/state-archive.md`.
 
 ## Now
 
+- **PRODUCTION HOSTING IS PLANNED, NOT APPROVED (2026-12-11).** The owner asked to run the app
+  as an always-on service on one of the owner's own servers and list it in the owner's portal.
+  `.agents/review/production-hosting-plan.md` owns the app-side scope (health endpoint, hosting
+  docs, Compose `ADMIN_SECRET`, an optional open-access mode) and owner decisions H1–H4; the
+  host side lives in the owner's private host-configuration repository, never here (public
+  mirror). No code is approved; hosting does not make the game shipped or validated.
 - **Root npm advisories cleared (2026-10-23, owner sweep go).** `npm audit fix`
   (no `--force`, no package.json change) moved express 4.22.3, body-parser
   1.20.9, proxy-addr 2.0.8, qs 6.16.1, tar 7.5.22 and undici 6.29.1 within
