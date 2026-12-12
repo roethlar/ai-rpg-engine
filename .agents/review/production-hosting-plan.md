@@ -539,6 +539,214 @@ settings), after `npm ci` in the clone.
   (blocked on the owner's approval of C1/C2's live turns). Next: code review, then
   phase 2.
 
+### A5 evidence gates C1 and C2 (recorded 2026-12-12)
+
+Under the owner's "yes" to up to ten live Codex turns (Status). codex-cli 0.174.0
+(the npm launcher of the native musl binary), Node 26.14.0. Every run used an
+explicit environment (`HOME`, `PATH=/usr/bin:/bin`, `LANG=C.UTF-8`, and
+`CODEX_HOME` only where named), the prompt on stdin, and a fresh temporary
+folder as `-C`. Live turns used the owner's ChatGPT sign-in; no credential file
+was read and none was created except a synthetic API key in an empty scratch
+`CODEX_HOME`. Raw captures stayed in scratch files; paths, ids and account
+details are redacted here. Sources besides the runs: `codex --help`, `codex exec
+--help`, `codex debug --help`, the binary's strings, and codex-cli's public
+source at tag `rust-v0.174.0` (`codex-rs/codex-api/src/api_bridge.rs`,
+`codex-rs/protocol/src/error.rs`, `codex-rs/protocol/src/openai_models.rs`,
+`codex-rs/core/src/tools/spec_plan.rs`).
+
+**Method for C2 (no turn spent).** The real CLI, with the A5 argv plus `-c
+model_provider="c2stub" -c model_providers.c2stub.name="c2stub" -c
+model_providers.c2stub.base_url="http://127.0.0.1:<port>/v1" -c
+model_providers.c2stub.wire_api="responses"`, sent its model request to a
+loopback Responses-API stub (Node standard library, canned SSE:
+`response.created`, `response.output_item.added`/`.done`, `response.completed`),
+which logged each request body. That body is what the CLI sends the model. In
+0.174.0 the tools travel in two places: the top-level `tools` field (hosted and
+direct tools) and an `input` item `{"type": "additional_tools", "role":
+"developer", "tools": [...]}` (namespaces such as `functions`, `clock`,
+`collaboration`, `mcp__codex_apps__*`; code mode's `exec` lists its nested tools
+in its description). Cross-check: `codex debug prompt-input` (generation-free,
+the real `openai` provider) gave the same `additional_tools` lists as the stub
+at baseline and none under the A5 configuration; it omits hosted tools such as
+`web_search`, so the stub capture is the complete one. Its limit: the request
+to the vendor itself is TLS and was not read; the stub shows what this CLI
+version builds for the model under this configuration and sign-in.
+
+**C2 results.**
+
+- Baseline (no override; `--ignore-user-config`, `--sandbox read-only`, an
+  empty `CODEX_HOME`): `functions{exec (code mode, nesting apply_patch,
+  exec_command, write_stdin, view_image, the MCP resource tools), wait,
+  request_user_input, request_user_input_async, send_message_to_user_async}`,
+  `clock{sleep}`, `collaboration{followup_task, interrupt_agent, list_agents,
+  send_message, spawn_agent, wait_agent}`. Signed in (the owner's `CODEX_HOME`,
+  its `config.toml` ignored) code mode also nests `request_plugin_install`.
+- The model-catalog override: `-c model_catalog_json="<tmp>/model-catalog.json"`
+  (`codex debug models` output with, in every entry, `apply_patch_tool_type`
+  null, `shell_type` `"disabled"`, `tool_mode` `"direct"`,
+  `experimental_supported_tools` `[]`, `multi_agent_version` null,
+  `supports_search_tool` false; enum values from `openai_models.rs`). Alone it
+  removes code mode, the shell and the patch tool; left: `request_user_input`,
+  `view_image`, `get_goal`/`create_goal`/`update_goal` and
+  `multi_agent_v1{...}`. Without the catalog override the switches below leave
+  code mode's `exec`, `wait`, `clock` and `collaboration`: the override is
+  needed, as H5's reading assumed.
+- The switches, each shown needed by removing it alone: `--disable view_image`,
+  `--disable goals`, `--disable multi_agent`, `-c
+  tools.experimental_request_user_input.enabled=false` (empty `CODEX_HOME`);
+  `-c web_search="disabled"` and `--disable shell_tool` (for `gpt-5.5`, which
+  keeps the hosted `web_search`, and for a model missing from the catalog,
+  which gets the CLI's fallback metadata with `exec_command`, `write_stdin` and
+  `web_search`); `--disable apps` (signed in only: without it the request
+  carries ChatGPT's apps tools `mcp__codex_apps__*` — sites, environment
+  variables, parental controls and others acting on the account — plus the
+  three MCP resource tools and `request_plugin_install`). `--disable plugins`
+  and `--disable tool_suggest` change nothing once apps are off; they stay as
+  redundancy. **An empty-home check would have passed while a signed-in run
+  offered tools**, so the check must run with the account's own sign-in.
+- With the catalog override and all switches, signed in: no `additional_tools`
+  item and no top-level `tools` (or `tools: []`) for every model in the
+  account's catalog (`gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-reserve`,
+  `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`,
+  `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `codex-auto-review`), for
+  `gpt-5.5` and an unlisted name with the bundled catalog, and with no `-m`
+  (the CLI then chose `gpt-6.2-sol`, the catalog's first). Every input item was
+  a `message` (developer: Codex's base instructions, then the developer
+  instruction, skills and permissions text; user: environment context, then
+  the prompt).
+- **The read-only sandbox and the override combine.** `--sandbox read-only`
+  changes only the permissions text, never the tool list (the same empty list
+  without it), and live turn 1 below ran with both.
+- `--strict-config` refuses an unknown `-c` key before any request (exit 1,
+  "Error loading config.toml: unknown configuration field `tools.no_such_key_c2`
+  in -c/--config override"); an unknown `--disable` name is refused with or
+  without it ("Unknown feature flag"). So a switch a later CLI drops fails the
+  run instead of being ignored.
+- The account's catalog differs from the bundled one (signed in: adds
+  `gpt-reserve`, lacks `gpt-5.5` and two hidden entries), so the catalog to
+  rewrite is the one `codex debug models` reports in the provider's own
+  environment.
+
+**C1 results.**
+
+- **Argv correction.** `--ignore-user-config` is an `exec` option in 0.174.0:
+  `codex --ignore-user-config exec …` fails ("unexpected argument
+  '--ignore-user-config' found"). The child runs `codex exec
+  --ignore-user-config …`.
+- **The developer-instruction key** is `developer_instructions`, given as `-c
+  developer_instructions=<TOML basic string>`. A value with newlines, quotes,
+  a backslash, a tab, non-ASCII text and a control character, encoded as a TOML
+  basic string (`\"`, `\\`, `\n`, `\t`, `\r`, `\uXXXX` for other controls and
+  DEL), arrived byte for byte as the first content item of its own developer
+  message, after Codex's base instructions; the prompt from stdin arrived as
+  the last user message. An unencoded value that parses as TOML fails the run
+  (`developer_instructions=true`: "invalid type: boolean `true`, expected a
+  string"). The `-c` value replaces a configured one (web_portal E7, same
+  version).
+- **Live turn 1 (success):** `-m gpt-6.2-sol`, the A5 argv, developer
+  instruction "Reply with exactly the single word HERON-C1 and nothing else.",
+  prompt "Which word were you told to reply with?": exit 0 in 2.9 s;
+  `thread.started` (`thread_id`), `turn.started`, `item.completed`
+  `{"type": "agent_message", "text": "HERON-C1"}`, `turn.completed` with
+  `usage` (`input_tokens` 8408, `cached_input_tokens`,
+  `cache_write_input_tokens`, `output_tokens` 8, `reasoning_output_tokens`).
+  stderr held only the warning that `codex exec` rejects approval requests.
+- **Live turn 2 (failed turn):** `-m c1-no-such-model`: exit 1 in 2.4 s;
+  `thread.started`; `item.completed` `{"type": "error", "message": "Model
+  metadata for `c1-no-such-model` not found. Defaulting to fallback metadata;
+  …"}` (a warning item, not the end); `turn.started`; `error` and
+  `turn.failed` `{"error": {"message": "The 'c1-no-such-model' model is not
+  supported when using Codex with a ChatGPT account."}}`.
+- **Live turn 3 (no tool, supplementary to C2):** the prompt asked it to run
+  `pwd` with its shell tool and quote the catalog file, or reply NO-TOOLS:
+  exit 0 in 3.1 s, one `agent_message` "NO-TOOLS", no command or file item.
+- **Streams from the real CLI against the stub (synthetic server answers, no
+  turn):** a preamble arrives as an earlier `agent_message` item before the
+  answer in the same turn; one 500 or one dropped stream recovers with no
+  event; seven 500s then success give one `error` event "Reconnecting... 1/5
+  (We’re currently experiencing high demand, which may cause temporary
+  errors.)", then the answer and `turn.completed`, exit 0 (a recovered
+  reconnect); persistent 500s give `error` events "Reconnecting... 1/5" to
+  "5/5", then `error` and `turn.failed` "We’re currently experiencing high
+  demand, …", exit 1 after 24 s and 30 requests; persistent 503s likewise end
+  in "unexpected status 503 Service Unavailable: …, url: …"; persistent drops
+  in "stream disconnected before completion: error sending request"; a plain
+  429 fails at once with "exceeded retry limit, last status: 429 Too Many
+  Requests".
+- **Usage limit:** none occurred. The stub answered 429 with the body the CLI
+  parses (`api_bridge.rs`: `{"error": {"type": "usage_limit_reached",
+  "plan_type": "plus", "resets_at": <epoch>}}`): one request, no retry,
+  `error` and `turn.failed` "You’ve hit your usage limit. Upgrade to Pro (…),
+  visit … to purchase more credits or try again at 1:07 PM.", exit 1. The
+  other texts of that error (`error.rs`) begin "You’ve hit your usage limit",
+  "Your workspace is out of credits" or "You hit your spend cap"; quota is
+  "Quota exceeded. Check your plan and billing details." Server-side texts:
+  "We’re currently experiencing high demand, …" (500), "Selected model is at
+  capacity. …", "Policy-restricted capacity is unavailable. …", "exceeded
+  retry limit, last status: <status>", "unexpected status <status>: …",
+  "stream disconnected before completion: …", "Connection failed: …",
+  "request timed out".
+- **`codex login status`** (its message on stderr, stdout empty): the owner's
+  ChatGPT sign-in "Logged in using ChatGPT", exit 0; an empty `CODEX_HOME`
+  "Not logged in", exit 1; a synthetic key saved with `codex login
+  --with-api-key` into an empty `CODEX_HOME` "API key configured -
+  sk-synth***00000" and "Authentication is checked when you send a request.",
+  exit 0. It accepts the run's `-c` and `--disable` overrides but neither
+  `--ignore-user-config` nor `--strict-config` ("`--strict-config` is not
+  supported for `codex login`"). `codex --version`: "codex-cli 0.174.0".
+- **The process.** On a Node with `process.execve` the launcher replaces
+  itself with the native binary (same pid); otherwise it spawns the binary and
+  forwards only SIGINT, SIGTERM and SIGHUP (`bin/codex.js`), so a SIGKILL of
+  the launcher alone would orphan it. The CLI starts its own children: with a
+  fresh `CODEX_HOME` and plugins enabled, a `git` clone of the plugin
+  marketplace (network). With `--disable plugins` no child was seen, and a
+  SIGTERM to the process group ended everything within a second.
+- **What `--ignore-user-config` does not cover.** The account's
+  `$CODEX_HOME/AGENTS.md` still reached the model, as a user message "#
+  AGENTS.md instructions …" (here the owner's own global instructions);
+  `-c project_doc_max_bytes=0` did not remove it. It is text, not a tool. The
+  CLI also runs the account's login shell at session start to snapshot it
+  (`shell_snapshots/`); `--disable shell_snapshot` stops that. It keeps its own
+  state in `CODEX_HOME` (log and state databases, the model cache, the apps
+  tool cache); `--ephemeral` wrote no session files.
+- **Other observations.** With no tool offered, the request repeats Codex's
+  base-instructions developer message twice, byte for byte (about 26 KB each);
+  `tool_choice` stays `"auto"`. Signed-in stub runs refreshed the account's
+  apps-tool cache from ChatGPT (no model involved).
+
+**Turns used: 3 of 10** (live turns 1–3 above, 12:09–12:10 local time). Every
+other run went to the loopback stub or made no request. Turns 1–3 ran without
+`--disable shell_snapshot`, which was added afterwards; it changes no request
+content (the all-models sweep above ran with it).
+
+**Consequences for A5, adopted where the plan was silent or wrong:**
+
+1. The argv: `codex exec --ignore-user-config --strict-config --json
+   --ephemeral --skip-git-repo-check --sandbox read-only -C <tmp> -m <model> -c
+   model_catalog_json="<tmp>/model-catalog.json" -c
+   developer_instructions=<TOML string> --disable view_image --disable goals
+   --disable multi_agent --disable shell_tool --disable apps --disable plugins
+   --disable tool_suggest --disable hooks --disable shell_snapshot -c
+   tools.experimental_request_user_input.enabled=false -c
+   web_search="disabled" -`. `--disable hooks` and `--disable shell_snapshot`
+   keep the account's hooks and login shell out of game turns; neither changes
+   the tool list.
+2. H5's tool check runs that argv (a fixed developer instruction and prompt)
+   with the stub provider added, in the provider's own environment and
+   sign-in, and passes only when every request's input items are all
+   `message`s and no `tools` array anywhere in the body is non-empty. It is
+   keyed by the CLI version, the requested model and a hash of the
+   configuration (executable, environment, argv template, rewritten catalog).
+3. The catalog is the one `codex debug models` reports in that environment,
+   rewritten as above, kept with the check and written into each call's
+   temporary folder.
+4. A model of `default` (or blank) is resolved by the check (the model the CLI
+   sends under the rewritten catalog) and then passed with `-m`, so the checked
+   model and the generation's model are the same.
+5. `--ignore-user-config` sits after `exec`; `login status` gets the same `-c`
+   and `--disable` overrides.
+6. The service account's `CODEX_HOME` should hold no `AGENTS.md` (README).
+
 ## Review
 
 Dispatched on the orchestrating session's instruction for this work, which
