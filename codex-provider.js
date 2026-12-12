@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,6 +23,16 @@ const CATALOG_FILE = 'model-catalog.json';
 const CHECK_PROVIDER = 'aetheria_tool_check';
 const CHECK_INSTRUCTION = 'Tool check.';
 const CHECK_PROMPT = 'Tool check.';
+// hst-7: configuration the CLI reads whatever --ignore-user-config says. The
+// system layer and requirements (loader at rust-v0.174.0/0.165.0) are
+// fingerprinted by content on every call; an enterprise-managed cloud bundle,
+// cached in the Codex home and refreshed from the server, cannot be, so its
+// presence makes every call run a fresh, unstored check.
+const SYSTEM_CONFIG_FILES = process.platform === 'win32'
+  ? ['config.toml', 'requirements.toml'].map(name =>
+    path.join(process.env.ProgramData || 'C:\\ProgramData', 'OpenAI', 'Codex', name))
+  : ['/etc/codex/config.toml', '/etc/codex/requirements.toml', '/etc/codex/managed_config.toml'];
+const MANAGED_CLOUD_CONFIG = /^(cloud-config-bundle-cache\.json|managed-config-.+\.json)$/;
 const SKILL_SCAN_DEPTH = 4;
 const SKILL_SCAN_ENTRIES = 2_000;
 
@@ -48,6 +58,7 @@ export const CODEX_CONFIG_SWITCHES = Object.freeze([
   '--disable', 'image_generation',
   '--disable', 'token_budget',
   '-c', 'tools.experimental_request_user_input.enabled=false',
+  '-c', 'tools.update_plan.enabled=false',
   '-c', 'web_search="disabled"'
 ]);
 
@@ -632,13 +643,43 @@ async function runToolCheck({ catalogJson, model, run, workspace }) {
  * the request the CLI builds. A failed check is stored too (it would fail
  * again for the same inputs); a check that could not finish is not.
  */
-export async function ensureCodexToolCheck({ executable, childEnv, version, model, run, makeWorkspace }) {
+/**
+ * The effective configuration a stored check cannot see in its argv: the
+ * system layer's files by content. `null` when an input cannot be
+ * fingerprinted (an unreadable file, or a managed cloud bundle in the Codex
+ * home), so the caller checks afresh.
+ */
+export async function codexConfigFingerprint(childEnv, systemConfigFiles = SYSTEM_CONFIG_FILES) {
+  const hash = createHash('sha256');
+  for (const file of systemConfigFiles) {
+    try {
+      hash.update(`${file}\u0000${sha256(await readFile(file))}\u0000`);
+    } catch (error) {
+      if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') return null;
+      hash.update(`${file}\u0000absent\u0000`);
+    }
+  }
+  const codexHome = codexHomeDir(childEnv);
+  if (codexHome) {
+    try {
+      if ((await readdir(codexHome)).some(name => MANAGED_CLOUD_CONFIG.test(name))) return null;
+    } catch (error) {
+      // A missing Codex home holds no cloud bundle.
+    }
+  }
+  return hash.digest('hex');
+}
+
+export async function ensureCodexToolCheck({
+  executable, childEnv, version, model, run, makeWorkspace, systemConfigFiles = SYSTEM_CONFIG_FILES
+}) {
   const { catalogJson, configHash } = await loadCatalog({ executable, childEnv, version, run });
+  const fingerprint = await codexConfigFingerprint(childEnv, systemConfigFiles);
   const requested = selectedModel(model) || 'default';
-  const key = `${configHash}\u0000${requested}`;
-  if (toolChecks.has(key)) return { ...toolChecks.get(key), catalogJson };
-  if (!pendingChecks.has(key)) {
-    pendingChecks.set(key, (async () => {
+  const key = `${configHash}\u0000${fingerprint ?? 'unfingerprinted'}\u0000${requested}`;
+  if (fingerprint !== null && toolChecks.has(key)) return { ...toolChecks.get(key), catalogJson };
+  if (fingerprint === null || !pendingChecks.has(key)) {
+    const check = (async () => {
       const workspace = await makeWorkspace();
       try {
         const inspection = await runToolCheck({ catalogJson, model, run, workspace });
@@ -646,27 +687,31 @@ export async function ensureCodexToolCheck({ executable, childEnv, version, mode
           installation: installationKey(executable, childEnv, version),
           version,
           configHash,
+          fingerprint,
           requestedModel: requested,
           model: inspection.model,
           passed: inspection.passed,
           tools: inspection.tools,
           checkedAt: new Date().toISOString()
         };
-        toolChecks.set(key, stored);
+        if (fingerprint !== null) toolChecks.set(key, stored);
         return stored;
       } finally {
         await rm(workspace, { recursive: true, force: true }).catch(() => {});
       }
-    })().finally(() => pendingChecks.delete(key)));
+    })();
+    if (fingerprint === null) return { ...(await check), catalogJson };
+    pendingChecks.set(key, check.finally(() => pendingChecks.delete(key)));
   }
   return { ...(await pendingChecks.get(key)), catalogJson };
 }
 
 /** The stored checks for one installation, for the admin status row. */
-export function listCodexToolChecks({ executable, childEnv, version }) {
+export function listCodexToolChecks({ executable, childEnv, version, fingerprint }) {
   const installation = installationKey(executable, childEnv, version);
   return [...toolChecks.values()]
     .filter(check => check.installation === installation)
+    .filter(check => fingerprint === undefined || check.fingerprint === fingerprint)
     .map(check => ({
       requestedModel: check.requestedModel,
       model: check.model,
@@ -800,7 +845,8 @@ export async function callCodex({
   model,
   env = process.env,
   runner = runCodexProcess,
-  logger = console
+  logger = console,
+  systemConfigFiles = SYSTEM_CONFIG_FILES
 }) {
   const executable = resolveCodexExecutable(env);
   const childEnv = codexChildEnv(env);
@@ -817,7 +863,8 @@ export async function callCodex({
       version,
       model,
       run,
-      makeWorkspace: () => mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-check-'))
+      makeWorkspace: () => mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-check-')),
+      systemConfigFiles
     });
     if (!check.passed) {
       throw providerError('Codex is unavailable: its tool check found tools offered to the model.', {
@@ -848,7 +895,8 @@ export async function callCodex({
 export async function getCodexStatus({
   env = process.env,
   runner = runCodexProcess,
-  timeoutMs = STATUS_TIMEOUT_MS
+  timeoutMs = STATUS_TIMEOUT_MS,
+  systemConfigFiles = SYSTEM_CONFIG_FILES
 } = {}) {
   const unavailable = { installed: false, signedIn: false, authMethod: '', version: '', toolChecks: [] };
   let executable;
@@ -872,7 +920,10 @@ export async function getCodexStatus({
       signedIn: login.signedIn,
       authMethod: login.authMethod,
       version,
-      toolChecks: listCodexToolChecks({ executable, childEnv, version }),
+      // Only checks of the configuration in effect now (hst-7).
+      toolChecks: listCodexToolChecks({
+        executable, childEnv, version, fingerprint: await codexConfigFingerprint(childEnv, systemConfigFiles)
+      }),
       accountFiles: await inspectCodexAccountFiles(childEnv)
     };
   } catch (error) {

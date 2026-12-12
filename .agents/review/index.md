@@ -12,6 +12,7 @@ Review.
 | ID | Severity | Impact (one line) | Status | Branch | Reviewer |
 |---|---|---|---|---|---|
 | hst-6 | HIGH | The tool check hid `image_gen`, which the real ChatGPT provider offers | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-7 | HIGH | A stored tool-check pass outlives a change to the system configuration the CLI loads | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 
 ## Codereview — production hosting A5, the Codex provider (2026-12-12)
 

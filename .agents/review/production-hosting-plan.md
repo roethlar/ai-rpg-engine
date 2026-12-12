@@ -1246,3 +1246,24 @@ on 0.174.0 with stub runs and synthetic markers, never the owner's real
   - **Guard proof:** the image switch removed, the check without OpenAI
     authentication (caught by the image-gate test even with its argv
     assertion removed), and `token_budget` kept each fail the tests.
+- **hst-7 (K2, HIGH), admitted, fixed.**
+  - **The finding:** a stored pass ignored configuration the CLI loads
+    whatever `--ignore-user-config` says. At both tags the loader always
+    loads the system layer (`/etc/codex/config.toml` and the requirements
+    files), and for business-like plans an enterprise cloud bundle cached
+    in the Codex home. `--ignore-user-config` empties only the user layer.
+  - **Shown without root:** the source, plus the same plan-tool setting at
+    the runtime layer, which put `update_plan` in the stub request. A
+    provider test showed the old pass reused after a system file gained an
+    MCP server.
+  - **Fix:**
+    - `-c tools.update_plan.enabled=false` pins the plan tool off; the
+      runtime layer outranks the system layer.
+    - The system files are fingerprinted by content on every call, as part
+      of the key, and the status row lists only checks of the configuration
+      in effect.
+    - An unreadable file, or a managed cloud bundle (which the server
+      refreshes), means a fresh, unstored check on every call.
+  - **Guard proof:** six mutations fail the tests, a size-and-time
+    fingerprint among them. On the real CLI, `--strict-config` accepts the
+    pin.

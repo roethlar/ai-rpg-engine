@@ -46,7 +46,7 @@ function hasPair(args, flag, value) {
 
 // The request a 0.174.0 CLI builds for these args, following C2's record:
 // which catalog fields and which switches each tool depends on.
-function fakeRequestBody(args, stdin, { signedIn = true, extraTools = [] } = {}) {
+function fakeRequestBody(args, stdin, { signedIn = true, extraTools = [], systemConfig = '' } = {}) {
   const catalog = JSON.parse(fs.readFileSync(JSON.parse(argValue(args, 'model_catalog_json')), 'utf8'));
   const requested = args.includes('-m') ? args[args.indexOf('-m') + 1] : '';
   const sorted = [...catalog.models].sort((a, b) => a.priority - b.priority);
@@ -75,6 +75,11 @@ function fakeRequestBody(args, stdin, { signedIn = true, extraTools = [] } = {})
   const openAiAuth = custom === undefined
     || argValue(args, `model_providers.${JSON.parse(custom)}.requires_openai_auth`) === 'true';
   if (signedIn && openAiAuth && !disabled('image_generation')) extra.push('imagegen');
+  // hst-7: the system layer loads whatever --ignore-user-config says; -c pins win.
+  let system = '';
+  try { system = systemConfig ? fs.readFileSync(systemConfig, 'utf8') : ''; } catch (error) { system = ''; }
+  if (system.includes('[mcp_servers.')) extra.push('mcp__system_server');
+  if (system.includes('[tools.update_plan]') && argValue(args, 'tools.update_plan.enabled') !== 'false') extra.push('update_plan');
   top.push(...extraTools.map(name => ({ type: 'function', name })));
   const instruction = JSON.parse(argValue(args, 'developer_instructions'));
   return {
@@ -160,6 +165,7 @@ function expectedExecArgs(cwd, model) {
     '--disable', 'apps', '--disable', 'plugins', '--disable', 'tool_suggest', '--disable', 'hooks',
     '--disable', 'shell_snapshot', '--disable', 'image_generation', '--disable', 'token_budget',
     '-c', 'tools.experimental_request_user_input.enabled=false',
+    '-c', 'tools.update_plan.enabled=false',
     '-c', 'web_search="disabled"'
   ];
 }
@@ -494,6 +500,73 @@ async function testToolCheckGate(m) {
     'An inconclusive check is retried on the next call');
   assert.strictEqual(silent.checks.length, 2);
   m.resetCodexToolChecks();
+}
+
+// hst-7: a stored pass must not outlive a change to configuration the CLI
+// loads despite --ignore-user-config (the system layer), and inputs that
+// cannot be fingerprinted get a fresh check on every call.
+async function testSystemConfig(m) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-system-'));
+  try {
+    const systemFile = path.join(dir, 'config.toml');
+    const options = { systemConfigFiles: [systemFile, path.join(dir, 'requirements.toml')] };
+    m.resetCodexToolChecks();
+    const cli = fakeCli({ systemConfig: systemFile });
+    const call = () => m.callCodex({ prompt: 'x', model: 'fake-sol', env: SERVER_ENV, runner: cli.runner, ...options });
+    assert.strictEqual(await call(), 'HERON-C1');
+    assert.strictEqual(cli.checks.length, 1);
+    assert.strictEqual(await call(), 'HERON-C1');
+    assert.strictEqual(cli.checks.length, 1, 'An unchanged configuration reuses the stored pass');
+
+    fs.writeFileSync(systemFile, '[mcp_servers.helper]\ncommand = "helper"\n');
+    const pinnedTime = Math.floor(Date.now() / 1000) - 60;
+    fs.utimesSync(systemFile, pinnedTime, pinnedTime);
+    await assert.rejects(call(), error => error.code === 'TOOL_CHECK_FAILED',
+      'A system layer that adds a tool after a stored pass is checked again and refused');
+    assert.strictEqual(cli.checks.length, 2);
+    const status = await m.getCodexStatus({ env: SERVER_ENV, runner: cli.runner, ...options });
+    assert.deepStrictEqual(status.toolChecks.map(check => check.passed), [false],
+      'The status row shows only checks of the configuration in effect');
+
+    // Same path, same size, same modification time: the content decides.
+    fs.writeFileSync(systemFile, '[mcp_servers.helpeX]\ncommand = "helper"\n');
+    fs.utimesSync(systemFile, pinnedTime, pinnedTime);
+    await assert.rejects(call(), error => error.code === 'TOOL_CHECK_FAILED');
+    assert.strictEqual(cli.checks.length, 3, 'A same-size edit with the old time is still a change');
+
+    fs.rmSync(systemFile);
+    assert.strictEqual(await call(), 'HERON-C1', 'Back to the checked configuration');
+    assert.strictEqual(cli.checks.length, 3, 'Its stored pass is reused');
+
+    fs.writeFileSync(systemFile, '[tools.update_plan]\nenabled = true\n');
+    assert.strictEqual(await call(), 'HERON-C1', 'The plan tool switched on by the system layer stays pinned off');
+    assert.strictEqual(cli.checks.length, 4);
+
+    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+      fs.chmodSync(systemFile, 0o000);
+      await call();
+      await call();
+      assert.strictEqual(cli.checks.length, 6, 'An unreadable system file means a fresh check on every call');
+      fs.chmodSync(systemFile, 0o644);
+    }
+    fs.rmSync(systemFile);
+
+    const codexHome = path.join(dir, 'codex-home');
+    fs.mkdirSync(codexHome);
+    fs.writeFileSync(path.join(codexHome, 'cloud-config-bundle-cache.json'), '{}');
+    const managedEnv = { ...SERVER_ENV, CODEX_HOME: codexHome };
+    const before = cli.checks.length;
+    await m.callCodex({ prompt: 'x', model: 'fake-sol', env: managedEnv, runner: cli.runner, ...options });
+    await m.callCodex({ prompt: 'x', model: 'fake-sol', env: managedEnv, runner: cli.runner, ...options });
+    assert.strictEqual(cli.checks.length, before + 2,
+      'A managed cloud configuration cannot be fingerprinted, so every call checks afresh');
+    assert.deepStrictEqual(m.listCodexToolChecks({
+      executable: SERVER_ENV.CODEX_PATH, childEnv: m.codexChildEnv(managedEnv), version: '0.174.0'
+    }), [], 'Those checks are not stored');
+  } finally {
+    m.resetCodexToolChecks();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 async function testSignInAndFailures(m) {
@@ -960,6 +1033,7 @@ export async function runCodexProviderTests({ AIClient, isTransientAiError }) {
   testInspection(m);
   await testCallCodex(m);
   await testToolCheckGate(m);
+  await testSystemConfig(m);
   await testSignInAndFailures(m);
   await testGroupWait(m);
   await testProcessGroup(m);
