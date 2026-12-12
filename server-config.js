@@ -9,8 +9,10 @@
 import * as db from './db.js';
 import { listImageProviders } from './image-providers.js';
 import { listTtsProviders } from './tts-providers.js';
+// After db.js, so api-client.js's dotenv.config() still runs after db.js has chosen its path.
+import { isSubscriptionProvider } from './api-client.js';
 
-export const AI_PROVIDERS = ['gemini', 'openai', 'claude', 'grok', 'ollama', 'custom', 'claude-code'];
+export const AI_PROVIDERS = ['gemini', 'openai', 'claude', 'grok', 'ollama', 'custom', 'claude-code', 'codex'];
 export const AI_ROLES = ['setup', 'interaction', 'continuity', 'referee', 'narration'];
 const IMAGE_PROVIDERS = listImageProviders();
 const VOICE_PROVIDERS = listTtsProviders();
@@ -52,7 +54,8 @@ function emptyProviderConnections() {
     grok: { apiKey: '' },
     ollama: { ollamaUrl: '' },
     custom: { apiKey: '', baseUrl: '' },
-    'claude-code': {}
+    'claude-code': {},
+    codex: {}
   };
 }
 
@@ -233,6 +236,9 @@ function normalizeProviderConnections(raw) {
     if (provider === 'claude-code' && cleanField(connection.apiKey)) {
       validationFailure('Claude Code provider connections cannot store API keys.');
     }
+    if (provider === 'codex' && cleanField(connection.apiKey)) {
+      validationFailure('Codex provider connections cannot store API keys.');
+    }
     if (API_KEY_PROVIDERS.has(provider)) providers[provider].apiKey = cleanField(connection.apiKey);
     if (provider === 'custom') providers.custom.baseUrl = cleanField(connection.baseUrl);
     if (provider === 'ollama') providers.ollama.ollamaUrl = cleanField(connection.ollamaUrl);
@@ -278,6 +284,9 @@ function normalizeModelEntries(
     if (!keySource) validationFailure(`modelEntries[${index}].keySource is invalid.`);
     if (provider === 'claude-code' && keySource !== 'provider') {
       validationFailure(`modelEntries[${index}] must use Claude Code login authentication.`);
+    }
+    if (provider === 'codex' && keySource !== 'provider') {
+      validationFailure(`modelEntries[${index}] must use Codex sign-in authentication.`);
     }
     const apiKey = keySource === 'custom' ? cleanField(value.apiKey) : '';
     if (Object.prototype.hasOwnProperty.call(value, 'legacyDefault') && typeof value.legacyDefault !== 'boolean') {
@@ -448,7 +457,8 @@ export function maskAdminAiConfigV2(raw) {
       grok: { apiKeySet: !!config.providers.grok.apiKey },
       ollama: { ollamaUrl: config.providers.ollama.ollamaUrl },
       custom: { apiKeySet: !!config.providers.custom.apiKey, baseUrl: config.providers.custom.baseUrl },
-      'claude-code': {}
+      'claude-code': {},
+      codex: {}
     },
     modelEntries: config.modelEntries.map(entry => ({
       id: entry.id,
@@ -521,7 +531,7 @@ export function mergeAiConfig(adminConfig, env = process.env) {
   const merged = {
     provider,
     model: admin.model || env.AI_MODEL || undefined,
-    apiKey: provider === 'claude-code' ? undefined : (admin.apiKey || undefined),
+    apiKey: isSubscriptionProvider(provider) ? undefined : (admin.apiKey || undefined),
     baseUrl: admin.baseUrl || undefined,
     ollamaUrl: admin.ollamaUrl || undefined,
     voiceApiKey: admin.voiceApiKeys[voiceProvider] || voiceEnvKey,
@@ -546,7 +556,7 @@ export function mergeAiConfig(adminConfig, env = process.env) {
     merged.fallback = {
       provider: fallbackProvider,
       model: admin.fallback.model || env.FALLBACK_AI_MODEL || undefined,
-      apiKey: fallbackProvider === 'claude-code'
+      apiKey: isSubscriptionProvider(fallbackProvider)
         ? undefined
         : (admin.fallback.apiKey || env.FALLBACK_API_KEY || undefined)
     };

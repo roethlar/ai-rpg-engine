@@ -1,0 +1,780 @@
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+
+// Codex subscription provider (production-hosting plan, slice A5). Every CLI
+// shape below is recorded in that plan's evidence gates C1 and C2
+// (codex-cli 0.174.0); nothing here is written from memory.
+
+const DEFAULT_TIMEOUT_MS = 240_000;
+const MIN_TIMEOUT_MS = 1_000;
+const MAX_TIMEOUT_MS = 900_000;
+const STATUS_TIMEOUT_MS = 10_000;
+const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
+const MAX_CHECK_REQUEST_BYTES = 8 * 1024 * 1024;
+const KILL_ESCALATION_MS = 250;
+const GROUP_EXIT_POLL_MS = 25;
+const GROUP_EXIT_WAIT_MS = 2_000;
+const CHILD_ENV_NAMES = ['HOME', 'PATH', 'LANG'];
+const CATALOG_FILE = 'model-catalog.json';
+const CHECK_PROVIDER = 'aetheria_tool_check';
+const CHECK_INSTRUCTION = 'Tool check.';
+const CHECK_PROMPT = 'Tool check.';
+
+/**
+ * H5 (plain replies): with the rewritten model catalog these switches leave
+ * the model no tool (gate C2). Each is shown needed in the record, except
+ * plugins/tool_suggest (redundant once apps are off); hooks and shell_snapshot
+ * keep the account's hooks and login shell out of game turns.
+ */
+export const CODEX_CONFIG_SWITCHES = Object.freeze([
+  '--disable', 'view_image',
+  '--disable', 'goals',
+  '--disable', 'multi_agent',
+  '--disable', 'shell_tool',
+  '--disable', 'apps',
+  '--disable', 'plugins',
+  '--disable', 'tool_suggest',
+  '--disable', 'hooks',
+  '--disable', 'shell_snapshot',
+  '-c', 'tools.experimental_request_user_input.enabled=false',
+  '-c', 'web_search="disabled"'
+]);
+
+function providerError(message, { status, transient = false, code } = {}) {
+  const error = new Error(message);
+  error.name = 'CodexProviderError';
+  if (Number.isInteger(status)) error.status = status;
+  if (transient) error.transient = true;
+  if (code) error.code = code;
+  return error;
+}
+
+export function codexTimeoutMs(env = process.env) {
+  const configured = Number(env.CODEX_TIMEOUT_MS);
+  return Number.isInteger(configured) && configured >= MIN_TIMEOUT_MS && configured <= MAX_TIMEOUT_MS
+    ? configured
+    : DEFAULT_TIMEOUT_MS;
+}
+
+export function resolveCodexExecutable(env = process.env) {
+  const configured = typeof env.CODEX_PATH === 'string' ? env.CODEX_PATH.trim() : '';
+  if (!configured) return 'codex';
+  if (!path.isAbsolute(configured)) {
+    throw providerError('Codex executable configuration is invalid.', { code: 'INVALID_EXECUTABLE' });
+  }
+  return configured;
+}
+
+/**
+ * The child's whole environment: HOME, PATH and LANG from the server, and
+ * CODEX_HOME only when set. No credential or provider variable
+ * (OPENAI_API_KEY, CODEX_API_KEY, CODEX_ACCESS_TOKEN, OPENAI_BASE_URL, ...)
+ * can reach it, because nothing else is copied.
+ */
+export function codexChildEnv(env = process.env) {
+  const child = {};
+  for (const name of CHILD_ENV_NAMES) {
+    if (typeof env[name] === 'string' && env[name] !== '') child[name] = env[name];
+  }
+  if (typeof env.CODEX_HOME === 'string' && env.CODEX_HOME.trim() !== '') child.CODEX_HOME = env.CODEX_HOME;
+  return child;
+}
+
+/** A TOML basic string, for `-c key=<value>`; a raw value could parse as another TOML type. */
+export function encodeTomlString(value) {
+  let out = '"';
+  for (const ch of String(value ?? '')) {
+    const code = ch.codePointAt(0);
+    if (ch === '"') out += '\\"';
+    else if (ch === '\\') out += '\\\\';
+    else if (ch === '\n') out += '\\n';
+    else if (ch === '\t') out += '\\t';
+    else if (ch === '\r') out += '\\r';
+    else if (code < 0x20 || code === 0x7f) out += `\\u${code.toString(16).padStart(4, '0')}`;
+    else if (code >= 0xd800 && code <= 0xdfff) out += '�';
+    else out += ch;
+  }
+  return `${out}"`;
+}
+
+/**
+ * Rewrites the CLI's own catalog (`codex debug models`) so that no entry
+ * describes a tool to the CLI: no patch tool, no shell, direct tool mode, no
+ * experimental tools, no multi-agent tools, no tool search.
+ */
+export function rewriteCodexModelCatalog(raw) {
+  let catalog;
+  try {
+    catalog = typeof raw === 'string' ? JSON.parse(raw) : structuredClone(raw);
+  } catch (error) {
+    throw providerError('Codex model catalog could not be read.', { code: 'CATALOG_INVALID' });
+  }
+  if (!catalog || typeof catalog !== 'object' || !Array.isArray(catalog.models) || catalog.models.length === 0
+    || catalog.models.some(entry => !entry || typeof entry !== 'object' || typeof entry.slug !== 'string')) {
+    throw providerError('Codex model catalog could not be read.', { code: 'CATALOG_INVALID' });
+  }
+  for (const entry of catalog.models) {
+    entry.apply_patch_tool_type = null;
+    entry.shell_type = 'disabled';
+    entry.tool_mode = 'direct';
+    entry.experimental_supported_tools = [];
+    entry.multi_agent_version = null;
+    entry.supports_search_tool = false;
+  }
+  return JSON.stringify(catalog);
+}
+
+function selectedModel(model) {
+  const value = typeof model === 'string' ? model.trim() : '';
+  return value && value !== 'default' ? value : '';
+}
+
+/** `codex exec` argv shared by the tool check and the generation (C1, consequence 1). */
+export function codexExecArgs({ cwd, catalogPath, model }) {
+  const args = [
+    'exec',
+    '--ignore-user-config',
+    '--strict-config',
+    '--json',
+    '--ephemeral',
+    '--skip-git-repo-check',
+    '--sandbox', 'read-only',
+    '-C', cwd
+  ];
+  const chosen = selectedModel(model);
+  if (chosen) args.push('-m', chosen);
+  args.push('-c', `model_catalog_json=${encodeTomlString(catalogPath)}`, ...CODEX_CONFIG_SWITCHES);
+  return args;
+}
+
+export function codexGenerationArgs({ cwd, catalogPath, model, systemInstruction }) {
+  return [
+    ...codexExecArgs({ cwd, catalogPath, model }),
+    '-c', `developer_instructions=${encodeTomlString(systemInstruction)}`,
+    '-'
+  ];
+}
+
+function boundedRunnerResult(result, maxOutputBytes = MAX_OUTPUT_BYTES) {
+  const stdout = typeof result?.stdout === 'string' ? result.stdout : '';
+  const stderr = typeof result?.stderr === 'string' ? result.stderr : '';
+  if (Buffer.byteLength(stdout) > maxOutputBytes || Buffer.byteLength(stderr) > maxOutputBytes) {
+    throw providerError('Codex response exceeded the output limit.', { code: 'OUTPUT_LIMIT' });
+  }
+  return {
+    exitCode: Number.isInteger(result?.exitCode) ? result.exitCode : 1,
+    stdout,
+    stderr
+  };
+}
+
+function groupAlive(pgid, killImpl) {
+  try {
+    killImpl(-pgid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === 'EPERM';
+  }
+}
+
+/**
+ * Bounded, shell-free runner. The child leads its own process group (the npm
+ * launcher may start the native binary as a child, and the CLI starts its own
+ * helpers), so a timeout or the output limit kills the whole group, and the
+ * call settles only once the group is gone: a retry never overlaps it.
+ */
+export function runCodexProcess({
+  executable,
+  args,
+  stdin = '',
+  env,
+  cwd,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  maxOutputBytes = MAX_OUTPUT_BYTES
+}, { spawnImpl = spawn, killImpl = process.kill.bind(process) } = {}) {
+  return new Promise((resolve, reject) => {
+    // Process groups are POSIX; on Windows the child alone is killed.
+    const useGroup = process.platform !== 'win32';
+    let child;
+    try {
+      child = spawnImpl(executable, args, {
+        cwd,
+        env,
+        shell: false,
+        detached: useGroup,
+        stdio: ['pipe', 'pipe', 'pipe']
+      });
+    } catch (error) {
+      reject(spawnFailure(error));
+      return;
+    }
+
+    const stdout = [];
+    const stderr = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    let terminalError = null;
+    let closed = false;
+    let settled = false;
+    let escalationTimer = null;
+    const pgid = useGroup ? child.pid : undefined;
+
+    const killGroup = signal => {
+      if (!Number.isInteger(pgid)) {
+        try { child.kill(signal); } catch (error) { /* settled by close */ }
+        return;
+      }
+      try { killImpl(-pgid, signal); } catch (error) { /* already gone */ }
+    };
+    const settleAfterGroupExit = (method, value) => {
+      if (settled) return;
+      const started = Date.now();
+      const poll = () => {
+        if (settled) return;
+        if (!Number.isInteger(pgid) || !groupAlive(pgid, killImpl)) {
+          settled = true;
+          method(value);
+          return;
+        }
+        if (Date.now() - started >= GROUP_EXIT_WAIT_MS) {
+          settled = true;
+          reject(providerError('Codex process group did not exit.', { code: 'PROCESS_GROUP_ALIVE' }));
+          return;
+        }
+        setTimeout(poll, GROUP_EXIT_POLL_MS);
+      };
+      poll();
+    };
+    const terminate = error => {
+      if (terminalError || closed) return;
+      terminalError = error;
+      clearTimeout(timeoutTimer);
+      killGroup('SIGTERM');
+      escalationTimer = setTimeout(() => {
+        killGroup('SIGKILL');
+        settleAfterGroupExit(reject, terminalError);
+      }, KILL_ESCALATION_MS);
+    };
+
+    const timeoutTimer = setTimeout(() => {
+      terminate(providerError('Codex request timed out.', { transient: true, code: 'TIMEOUT' }));
+    }, timeoutMs);
+
+    const collect = (chunks, chunk, isStdout) => {
+      const buffer = Buffer.from(chunk);
+      if (isStdout) stdoutBytes += buffer.length;
+      else stderrBytes += buffer.length;
+      if ((isStdout ? stdoutBytes : stderrBytes) > maxOutputBytes) {
+        terminate(providerError('Codex response exceeded the output limit.', { code: 'OUTPUT_LIMIT' }));
+        return;
+      }
+      chunks.push(buffer);
+    };
+    child.stdout.on('data', chunk => collect(stdout, chunk, true));
+    child.stderr.on('data', chunk => collect(stderr, chunk, false));
+    child.on('error', error => {
+      if (terminalError) return;
+      clearTimeout(timeoutTimer);
+      terminalError = spawnFailure(error);
+      settleAfterGroupExit(reject, terminalError);
+    });
+    child.on('close', exitCode => {
+      closed = true;
+      clearTimeout(timeoutTimer);
+      if (terminalError) {
+        if (!escalationTimer) settleAfterGroupExit(reject, terminalError);
+        return;
+      }
+      // Helpers the CLI left behind belong to this call's group.
+      killGroup('SIGKILL');
+      settleAfterGroupExit(resolve, {
+        exitCode: Number.isInteger(exitCode) ? exitCode : 1,
+        stdout: Buffer.concat(stdout).toString('utf8'),
+        stderr: Buffer.concat(stderr).toString('utf8')
+      });
+    });
+    child.stdin.on('error', () => { /* early child exit is classified from close/output */ });
+    child.stdin.end(String(stdin));
+  });
+}
+
+function spawnFailure(error) {
+  if (error?.code === 'E2BIG') {
+    return providerError('Codex instructions exceed the command-line size limit.', { code: 'ARGUMENT_TOO_LARGE' });
+  }
+  return providerError('Codex is not installed or executable.', { code: 'EXECUTABLE_UNAVAILABLE' });
+}
+
+export function parseCodexVersion(stdout, exitCode = 0) {
+  if (exitCode !== 0 || typeof stdout !== 'string') return '';
+  const match = stdout.trim().match(/^codex-cli ([0-9]+(?:\.[0-9]+){1,3}(?:-[0-9A-Za-z.]+)?)$/);
+  return match ? match[1] : '';
+}
+
+/** `codex login status` writes its one-line answer to stderr (C1). */
+export function parseCodexLoginStatus({ stdout = '', stderr = '', exitCode = 1 } = {}) {
+  const lines = `${stdout}\n${stderr}`.split('\n').map(line => line.trim());
+  if (exitCode === 0 && lines.includes('Logged in using ChatGPT')) return { signedIn: true, authMethod: 'chatgpt' };
+  if (lines.some(line => line.startsWith('API key configured'))) return { signedIn: false, authMethod: 'api-key' };
+  if (lines.includes('Not logged in')) return { signedIn: false, authMethod: 'none' };
+  return { signedIn: false, authMethod: 'unknown' };
+}
+
+const TRANSIENT_FAILURES = [
+  {
+    code: 'USAGE_LIMIT',
+    status: 429,
+    label: 'usage limit',
+    pattern: /hit your usage limit|out of credits|hit your spend cap|^Quota exceeded/i
+  },
+  {
+    code: 'RATE_LIMIT',
+    status: 429,
+    label: 'rate limit',
+    pattern: /^exceeded retry limit, last status: 429|^rate limit exceeded/i
+  },
+  {
+    code: 'SERVER_ERROR',
+    status: 503,
+    label: 'server error',
+    pattern: new RegExp([
+      '^We’re currently experiencing high demand',
+      '^Selected model is at capacity',
+      '^Policy-restricted capacity is unavailable',
+      '^exceeded retry limit, last status: (408|5\\d\\d)',
+      '^unexpected status (408|5\\d\\d)',
+      '^stream disconnected before completion: (?!Incomplete response returned, reason: content_filter)',
+      '^Connection failed:',
+      '^request timed out$'
+    ].join('|'))
+  }
+];
+
+/** Classifies a `turn.failed` message from the recorded texts; the message itself never leaves here. */
+export function classifyCodexFailure(message) {
+  const text = typeof message === 'string' ? message.trim() : '';
+  for (const failure of TRANSIENT_FAILURES) {
+    if (failure.pattern.test(text)) {
+      return providerError(`Codex request failed (${failure.label}).`, {
+        status: failure.status,
+        transient: true,
+        code: failure.code
+      });
+    }
+  }
+  return providerError('Codex request failed.', { code: 'GENERATION_FAILED' });
+}
+
+/**
+ * Success needs `turn.completed` and exit status 0; the reply is the last
+ * `agent_message` before it (an earlier one may be a preamble). `error`
+ * events are reconnect notices, not the end of a turn (C1).
+ */
+export function parseCodexGeneration(stdout, exitCode = 0) {
+  let reply = null;
+  let completed = false;
+  let failedMessage = null;
+  for (const line of String(stdout ?? '').split('\n')) {
+    if (!line.trim()) continue;
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch (error) {
+      continue;
+    }
+    if (!event || typeof event !== 'object') continue;
+    if (completed || failedMessage !== null) break;
+    if (event.type === 'item.completed' && event.item?.type === 'agent_message'
+      && typeof event.item.text === 'string') {
+      reply = event.item.text;
+    } else if (event.type === 'turn.completed') {
+      completed = true;
+    } else if (event.type === 'turn.failed') {
+      failedMessage = typeof event.error?.message === 'string' ? event.error.message : '';
+    }
+  }
+  if (failedMessage !== null) throw classifyCodexFailure(failedMessage);
+  if (exitCode !== 0) throw providerError('Codex request failed.', { code: 'GENERATION_FAILED' });
+  if (!completed || reply === null) {
+    throw providerError('Codex returned an invalid response.', { code: 'INVALID_RESPONSE' });
+  }
+  return reply;
+}
+
+function collectToolNames(value, names) {
+  if (Array.isArray(value)) {
+    for (const item of value) collectToolNames(item, names);
+    return;
+  }
+  if (!value || typeof value !== 'object') return;
+  for (const [key, child] of Object.entries(value)) {
+    if (key === 'tools' && Array.isArray(child) && child.length > 0) {
+      for (const tool of child) {
+        const name = tool && typeof tool === 'object' ? (tool.name || tool.type || 'tool') : 'tool';
+        names.push(String(name).slice(0, 80));
+      }
+    }
+    collectToolNames(child, names);
+  }
+}
+
+/**
+ * Reads the model-visible tools from the request bodies the CLI sent (C2):
+ * top-level `tools` and `additional_tools` input items, read conservatively —
+ * any non-empty `tools` array anywhere, or any input item that is not a
+ * message, counts as a tool.
+ */
+export function inspectCodexToolRequests(bodies) {
+  if (!Array.isArray(bodies) || bodies.length === 0) {
+    return { conclusive: false, passed: false, model: '', tools: [] };
+  }
+  const tools = [];
+  const models = new Set();
+  for (const body of bodies) {
+    if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.model !== 'string'
+      || !Array.isArray(body.input)) {
+      return { conclusive: false, passed: false, model: '', tools: [] };
+    }
+    models.add(body.model);
+    for (const item of body.input) {
+      if (!item || typeof item !== 'object' || item.type !== 'message') {
+        tools.push(`input:${String(item?.type || 'unknown').slice(0, 80)}`);
+      }
+    }
+    collectToolNames(body, tools);
+  }
+  if (models.size !== 1) return { conclusive: false, passed: false, model: '', tools };
+  const [model] = models;
+  return { conclusive: true, passed: tools.length === 0, model, tools: [...new Set(tools)] };
+}
+
+function sseCompletion() {
+  const id = 'resp_tool_check';
+  const message = {
+    type: 'message',
+    id: 'msg_tool_check',
+    role: 'assistant',
+    status: 'completed',
+    content: [{ type: 'output_text', text: 'ok', annotations: [] }]
+  };
+  const events = [
+    { type: 'response.created', response: { id } },
+    { type: 'response.output_item.added', output_index: 0, item: { ...message, content: [] } },
+    { type: 'response.output_item.done', output_index: 0, item: message },
+    {
+      type: 'response.completed',
+      response: {
+        id,
+        object: 'response',
+        status: 'completed',
+        usage: {
+          input_tokens: 0,
+          input_tokens_details: { cached_tokens: 0 },
+          output_tokens: 0,
+          output_tokens_details: { reasoning_tokens: 0 },
+          total_tokens: 0
+        }
+      }
+    }
+  ];
+  return events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join('');
+}
+
+/** A loopback Responses-API endpoint that records what the CLI would send a model. */
+export async function startToolCheckEndpoint() {
+  const bodies = [];
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    let bytes = 0;
+    let tooLarge = false;
+    req.on('data', chunk => {
+      bytes += chunk.length;
+      if (bytes > MAX_CHECK_REQUEST_BYTES) {
+        tooLarge = true;
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const route = String(req.url || '').split('?')[0];
+      if (req.method === 'POST' && route === '/v1/responses') {
+        let body = null;
+        if (!tooLarge) {
+          try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (error) { body = null; }
+        }
+        bodies.push(body);
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+        res.end(sseCompletion());
+        return;
+      }
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end('{"error":{"message":"not found"}}');
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return {
+    baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    bodies,
+    close: () => new Promise(resolve => {
+      server.closeAllConnections?.();
+      server.close(() => resolve());
+    })
+  };
+}
+
+function toolCheckProviderArgs(baseUrl) {
+  return [
+    '-c', `model_provider=${encodeTomlString(CHECK_PROVIDER)}`,
+    '-c', `model_providers.${CHECK_PROVIDER}.name=${encodeTomlString(CHECK_PROVIDER)}`,
+    '-c', `model_providers.${CHECK_PROVIDER}.base_url=${encodeTomlString(baseUrl)}`,
+    '-c', `model_providers.${CHECK_PROVIDER}.wire_api="responses"`
+  ];
+}
+
+// H5's stored results: per process, keyed by the configuration hash and the
+// requested model. A restart, a changed CLI version, executable, environment,
+// argv or catalog, or another model, needs a new passing check.
+const catalogs = new Map();
+const toolChecks = new Map();
+const pendingChecks = new Map();
+
+export function resetCodexToolChecks() {
+  catalogs.clear();
+  toolChecks.clear();
+  pendingChecks.clear();
+}
+
+function sha256(value) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function installationKey(executable, childEnv, version) {
+  return JSON.stringify({ executable, env: childEnv, version });
+}
+
+export function codexConfigurationHash({ executable, childEnv, version, catalogJson }) {
+  return sha256(JSON.stringify({
+    executable,
+    env: childEnv,
+    version,
+    argv: codexGenerationArgs({
+      cwd: '<tmp>',
+      catalogPath: `<tmp>/${CATALOG_FILE}`,
+      model: '<model>',
+      systemInstruction: '<instruction>'
+    }),
+    catalog: sha256(catalogJson)
+  }));
+}
+
+async function loadCatalog({ executable, childEnv, version, run }) {
+  const key = installationKey(executable, childEnv, version);
+  if (catalogs.has(key)) return catalogs.get(key);
+  const result = await run(['debug', 'models', ...CODEX_CONFIG_SWITCHES]);
+  if (result.exitCode !== 0) {
+    throw providerError('Codex model catalog could not be read.', { code: 'CATALOG_INVALID' });
+  }
+  const catalogJson = rewriteCodexModelCatalog(result.stdout);
+  const loaded = {
+    catalogJson,
+    configHash: codexConfigurationHash({ executable, childEnv, version, catalogJson })
+  };
+  catalogs.set(key, loaded);
+  return loaded;
+}
+
+async function runToolCheck({ catalogJson, model, run, workspace }) {
+  const endpoint = await startToolCheckEndpoint();
+  try {
+    const catalogPath = path.join(workspace, CATALOG_FILE);
+    await writeFile(catalogPath, catalogJson, { mode: 0o600 });
+    const args = [
+      ...codexExecArgs({ cwd: workspace, catalogPath, model }),
+      '-c', `developer_instructions=${encodeTomlString(CHECK_INSTRUCTION)}`,
+      ...toolCheckProviderArgs(endpoint.baseUrl),
+      '-'
+    ];
+    const result = await run(args, CHECK_PROMPT, workspace);
+    const inspection = inspectCodexToolRequests(endpoint.bodies);
+    if (result.exitCode !== 0 || !inspection.conclusive) {
+      throw providerError('Codex tool check could not read the model request.', { code: 'TOOL_CHECK_INCONCLUSIVE' });
+    }
+    return inspection;
+  } finally {
+    await endpoint.close();
+  }
+}
+
+/**
+ * H5's gate: the provider is available for a model only after a check of the
+ * exact CLI version, model and configuration has read an empty tool list from
+ * the request the CLI builds. A failed check is stored too (it would fail
+ * again for the same inputs); a check that could not finish is not.
+ */
+export async function ensureCodexToolCheck({ executable, childEnv, version, model, run, makeWorkspace }) {
+  const { catalogJson, configHash } = await loadCatalog({ executable, childEnv, version, run });
+  const requested = selectedModel(model) || 'default';
+  const key = `${configHash}\u0000${requested}`;
+  if (toolChecks.has(key)) return { ...toolChecks.get(key), catalogJson };
+  if (!pendingChecks.has(key)) {
+    pendingChecks.set(key, (async () => {
+      const workspace = await makeWorkspace();
+      try {
+        const inspection = await runToolCheck({ catalogJson, model, run, workspace });
+        const stored = {
+          installation: installationKey(executable, childEnv, version),
+          version,
+          configHash,
+          requestedModel: requested,
+          model: inspection.model,
+          passed: inspection.passed,
+          tools: inspection.tools,
+          checkedAt: new Date().toISOString()
+        };
+        toolChecks.set(key, stored);
+        return stored;
+      } finally {
+        await rm(workspace, { recursive: true, force: true }).catch(() => {});
+      }
+    })().finally(() => pendingChecks.delete(key)));
+  }
+  return { ...(await pendingChecks.get(key)), catalogJson };
+}
+
+/** The stored checks for one installation, for the admin status row. */
+export function listCodexToolChecks({ executable, childEnv, version }) {
+  const installation = installationKey(executable, childEnv, version);
+  return [...toolChecks.values()]
+    .filter(check => check.installation === installation)
+    .map(check => ({
+      requestedModel: check.requestedModel,
+      model: check.model,
+      passed: check.passed,
+      version: check.version,
+      checkedAt: check.checkedAt
+    }));
+}
+
+function makeRunner({ runner, executable, childEnv, cwd, deadline }) {
+  return async (args, stdin = '', workingDirectory = cwd) => boundedRunnerResult(await runner({
+    executable,
+    args,
+    stdin,
+    env: childEnv,
+    cwd: workingDirectory,
+    shell: false,
+    timeoutMs: Math.max(1, deadline - Date.now()),
+    maxOutputBytes: MAX_OUTPUT_BYTES
+  }));
+}
+
+async function requireVersion(run) {
+  const result = await run(['--version']);
+  const version = parseCodexVersion(result.stdout, result.exitCode);
+  if (!version) throw providerError('Codex is not installed or executable.', { code: 'EXECUTABLE_UNAVAILABLE' });
+  return version;
+}
+
+async function requireChatGptSignIn(run) {
+  const status = parseCodexLoginStatus(await run(['login', 'status', ...CODEX_CONFIG_SWITCHES]));
+  if (!status.signedIn) {
+    throw providerError('Codex is not signed in through a ChatGPT subscription.', {
+      code: 'SUBSCRIPTION_AUTH_REQUIRED'
+    });
+  }
+}
+
+/**
+ * Invoke the signed-in Codex CLI as one AIClient transport. Tests inject
+ * runner; production uses the process-group runner above.
+ */
+export async function callCodex({
+  systemInstruction,
+  prompt,
+  model,
+  env = process.env,
+  runner = runCodexProcess
+}) {
+  const executable = resolveCodexExecutable(env);
+  const childEnv = codexChildEnv(env);
+  const deadline = Date.now() + codexTimeoutMs(env);
+  const cwd = await mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-'));
+  const run = makeRunner({ runner, executable, childEnv, cwd, deadline });
+
+  try {
+    const version = await requireVersion(run);
+    await requireChatGptSignIn(run);
+    const check = await ensureCodexToolCheck({
+      executable,
+      childEnv,
+      version,
+      model,
+      run,
+      makeWorkspace: () => mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-check-'))
+    });
+    if (!check.passed) {
+      throw providerError('Codex is unavailable: its tool check found tools offered to the model.', {
+        code: 'TOOL_CHECK_FAILED'
+      });
+    }
+    const catalogPath = path.join(cwd, CATALOG_FILE);
+    await writeFile(catalogPath, check.catalogJson, { mode: 0o600 });
+    const generated = await run(codexGenerationArgs({
+      cwd,
+      catalogPath,
+      model: check.model,
+      systemInstruction
+    }), String(prompt ?? ''));
+    return parseCodexGeneration(generated.stdout, generated.exitCode);
+  } finally {
+    try {
+      await rm(cwd, { recursive: true, force: true });
+    } catch (error) {
+      throw providerError('Codex temporary workspace cleanup failed.', { code: 'WORKSPACE_CLEANUP_FAILED' });
+    }
+  }
+}
+
+/** Safe, generation-free install/sign-in status for the admin status row. */
+export async function getCodexStatus({
+  env = process.env,
+  runner = runCodexProcess,
+  timeoutMs = STATUS_TIMEOUT_MS
+} = {}) {
+  const unavailable = { installed: false, signedIn: false, authMethod: '', version: '', toolChecks: [] };
+  let executable;
+  try {
+    executable = resolveCodexExecutable(env);
+  } catch (error) {
+    return unavailable;
+  }
+  const childEnv = codexChildEnv(env);
+  let cwd;
+  let version = '';
+  try {
+    cwd = await mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-status-'));
+    const run = makeRunner({ runner, executable, childEnv, cwd, deadline: Date.now() + timeoutMs });
+    const versionResult = await run(['--version']);
+    version = parseCodexVersion(versionResult.stdout, versionResult.exitCode);
+    if (!version) return unavailable;
+    const login = parseCodexLoginStatus(await run(['login', 'status', ...CODEX_CONFIG_SWITCHES]));
+    return {
+      installed: true,
+      signedIn: login.signedIn,
+      authMethod: login.authMethod,
+      version,
+      toolChecks: listCodexToolChecks({ executable, childEnv, version })
+    };
+  } catch (error) {
+    return { ...unavailable, installed: version !== '', version };
+  } finally {
+    if (cwd) await rm(cwd, { recursive: true, force: true }).catch(() => {});
+  }
+}

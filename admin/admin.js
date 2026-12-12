@@ -80,6 +80,10 @@ function providerLabel(provider) {
   return providerDefinition(provider)?.label || 'Legacy inherited provider';
 }
 
+function isStatusProvider(provider) {
+  return providerDefinition(provider)?.status === true;
+}
+
 function catalogStateText(provider) {
   const catalog = registry.catalogs[provider];
   if (catalog.error) return { message: catalog.error, className: 'catalog-state error' };
@@ -92,10 +96,26 @@ function catalogStateText(provider) {
     const plan = catalog.status.subscriptionType || 'subscription';
     return { message: `Logged in · ${plan}${version}`, className: 'catalog-state ok' };
   }
+  if (provider === 'codex' && catalog.status) {
+    const status = catalog.status;
+    if (!status.installed) return { message: 'Codex is not installed.', className: 'catalog-state error' };
+    const version = status.version ? ` · v${status.version}` : '';
+    if (!status.signedIn) {
+      const refused = status.authMethod === 'api-key' ? ' (an API-key sign-in is refused)' : '';
+      return { message: `Installed${version}; ChatGPT sign-in required${refused}.`, className: 'catalog-state error' };
+    }
+    const checks = Array.isArray(status.toolChecks) ? status.toolChecks : [];
+    const passed = checks.filter(check => check.passed).map(check => check.model);
+    const failed = checks.filter(check => !check.passed).map(check => check.model || check.requestedModel);
+    const tool = failed.length > 0
+      ? ` · tool check failed: ${failed.join(', ')}`
+      : passed.length > 0 ? ` · tool check passed: ${passed.join(', ')}` : ' · tool check runs before the first turn';
+    return { message: `Signed in with ChatGPT${version}${tool}`, className: `catalog-state ${failed.length > 0 ? 'error' : 'ok'}` };
+  }
   if (catalog.loaded) {
     return { message: `${catalog.models.length} model${catalog.models.length === 1 ? '' : 's'} loaded.`, className: 'catalog-state ok' };
   }
-  return { message: provider === 'claude-code' ? 'Status not checked.' : 'Not refreshed.', className: 'catalog-state' };
+  return { message: isStatusProvider(provider) ? 'Status not checked.' : 'Not refreshed.', className: 'catalog-state' };
 }
 
 function ensureDatalist(provider) {
@@ -121,7 +141,7 @@ function updateProviderCatalogDisplay(provider) {
 async function refreshProvider(provider, button) {
   button.disabled = true;
   const stateTarget = document.querySelector(`[data-catalog-state="${provider}"]`);
-  stateTarget.textContent = provider === 'claude-code' ? 'Checking status…' : 'Refreshing…';
+  stateTarget.textContent = isStatusProvider(provider) ? 'Checking status…' : 'Refreshing…';
   stateTarget.className = 'catalog-state';
   try {
     const result = await api('/api/admin/models/catalog', {
@@ -156,7 +176,9 @@ function renderProviders() {
     note.className = 'provider-note';
     note.textContent = definition.id === 'claude-code'
       ? 'Uses the server process’s logged-in Claude subscription.'
-      : definition.id === 'ollama' ? 'Local or environment-pinned runtime.' : 'Reusable connection.';
+      : definition.id === 'codex'
+        ? 'Uses the server process’s ChatGPT sign-in; replies only, no tools.'
+        : definition.id === 'ollama' ? 'Local or environment-pinned runtime.' : 'Reusable connection.';
     identity.append(name, note);
 
     const credential = document.createElement('div');
@@ -177,7 +199,9 @@ function renderProviders() {
     } else {
       const text = document.createElement('div');
       text.className = 'provider-note';
-      text.textContent = definition.id === 'claude-code' ? 'Claude Code login — no API key' : 'No credential required';
+      text.textContent = definition.id === 'claude-code'
+        ? 'Claude Code login — no API key'
+        : definition.id === 'codex' ? 'Codex sign-in — no API key' : 'No credential required';
       credential.append(text);
     }
 
@@ -198,7 +222,7 @@ function renderProviders() {
     } else {
       const text = document.createElement('div');
       text.className = 'provider-note';
-      text.textContent = definition.id === 'claude-code' ? 'CLI-managed' : 'Pinned official endpoint';
+      text.textContent = isStatusProvider(definition.id) ? 'CLI-managed' : 'Pinned official endpoint';
       endpoint.append(text);
     }
 
@@ -208,7 +232,7 @@ function renderProviders() {
     refresh.type = 'button';
     refresh.className = 'secondary';
     refresh.dataset.refreshProvider = definition.id;
-    refresh.textContent = definition.id === 'claude-code' ? 'Check status' : 'Refresh models';
+    refresh.textContent = isStatusProvider(definition.id) ? 'Check status' : 'Refresh models';
     refresh.addEventListener('click', () => refreshProvider(definition.id, refresh));
     const catalogState = document.createElement('div');
     catalogState.dataset.catalogState = definition.id;
@@ -275,10 +299,10 @@ function renderModels() {
 
     let keySourceCell;
     let customCell;
-    if (entry.provider === 'claude-code') {
+    if (entry.provider === 'claude-code' || entry.provider === 'codex') {
       const login = document.createElement('div');
       login.className = 'provider-note';
-      login.textContent = 'Claude Code login';
+      login.textContent = entry.provider === 'codex' ? 'Codex sign-in' : 'Claude Code login';
       keySourceCell = labeledControl('Key source', login);
       const noKey = document.createElement('div');
       noKey.className = 'provider-note';

@@ -1,0 +1,826 @@
+// Codex subscription provider tests (production-hosting plan, slice A5).
+// No test reaches a model: CLI behaviour comes from the streams recorded in
+// the plan's gates C1/C2 (test-fixtures/codex-streams/) and from a fake CLI
+// that reproduces C2's recorded tool rules. Real processes are local scripts.
+import assert from 'assert';
+import { EventEmitter } from 'events';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const FIXTURES = path.join(ROOT, 'test-fixtures', 'codex-streams');
+const stream = name => fs.readFileSync(path.join(FIXTURES, name), 'utf8');
+const SIGNED_IN = 'WARNING: proceeding, even though we could not create PATH aliases: (recorded warning)\nLogged in using ChatGPT\n';
+
+// A catalog in the shape `codex debug models` prints (C2), with the tool
+// fields every recorded 0.174.0 entry carries.
+function fakeCatalog(slugs = ['fake-sol', 'fake-astra']) {
+  return JSON.stringify({
+    models: slugs.map((slug, index) => ({
+      slug,
+      priority: index + 1,
+      visibility: 'list',
+      shell_type: 'unified_exec',
+      apply_patch_tool_type: 'freeform',
+      tool_mode: 'code_mode_only',
+      experimental_supported_tools: ['clock'],
+      multi_agent_version: 'v2',
+      supports_search_tool: true,
+      base_instructions: 'Synthetic base instructions.'
+    }))
+  });
+}
+
+function argValue(args, key) {
+  const arg = args.find(value => value.startsWith(`${key}=`));
+  return arg === undefined ? undefined : arg.slice(key.length + 1);
+}
+
+function hasPair(args, flag, value) {
+  return args.some((candidate, index) => candidate === flag && args[index + 1] === value);
+}
+
+// The request a 0.174.0 CLI builds for these args, following C2's record:
+// which catalog fields and which switches each tool depends on.
+function fakeRequestBody(args, stdin, { signedIn = true, extraTools = [] } = {}) {
+  const catalog = JSON.parse(fs.readFileSync(JSON.parse(argValue(args, 'model_catalog_json')), 'utf8'));
+  const requested = args.includes('-m') ? args[args.indexOf('-m') + 1] : '';
+  const sorted = [...catalog.models].sort((a, b) => a.priority - b.priority);
+  const listed = requested ? catalog.models.find(entry => entry.slug === requested) : sorted[0];
+  const entry = listed || {
+    slug: requested, tool_mode: 'direct', shell_type: 'unified_exec', apply_patch_tool_type: null,
+    experimental_supported_tools: [], multi_agent_version: null, supports_search_tool: false
+  };
+  const disabled = feature => hasPair(args, '--disable', feature);
+  const extra = [];
+  const top = [];
+  if (entry.tool_mode === 'code_mode' || entry.tool_mode === 'code_mode_only') extra.push('exec', 'wait');
+  else if (entry.shell_type !== 'disabled' && !disabled('shell_tool')) extra.push('exec_command', 'write_stdin');
+  if (entry.apply_patch_tool_type) extra.push('apply_patch');
+  extra.push(...(entry.experimental_supported_tools || []));
+  if (entry.supports_search_tool) extra.push('tool_search');
+  if (!disabled('multi_agent')) extra.push('spawn_agent', 'wait_agent');
+  if (!disabled('view_image')) extra.push('view_image');
+  if (!disabled('goals')) extra.push('get_goal', 'create_goal', 'update_goal');
+  if (argValue(args, 'tools.experimental_request_user_input.enabled') !== 'false') extra.push('request_user_input');
+  if (signedIn && !disabled('apps')) extra.push('list_mcp_resources', 'mcp__codex_apps__sites');
+  if (argValue(args, 'web_search') !== '"disabled"') top.push({ type: 'web_search' });
+  top.push(...extraTools.map(name => ({ type: 'function', name })));
+  const instruction = JSON.parse(argValue(args, 'developer_instructions'));
+  return {
+    model: entry.slug || requested,
+    input: [
+      ...(extra.length ? [{
+        type: 'additional_tools',
+        role: 'developer',
+        tools: extra.map(name => ({ type: 'function', name }))
+      }] : []),
+      { type: 'message', role: 'developer', content: [{ type: 'input_text', text: 'Synthetic base instructions.' }] },
+      { type: 'message', role: 'developer', content: [{ type: 'input_text', text: instruction }] },
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: stdin }] }
+    ],
+    ...(top.length ? { tools: top } : {}),
+    tool_choice: 'auto'
+  };
+}
+
+// An injected runner standing in for the CLI; `state` scripts its answers.
+function fakeCli(overrides = {}) {
+  const state = {
+    version: '0.174.0',
+    login: { exitCode: 0, stdout: '', stderr: SIGNED_IN },
+    catalog: fakeCatalog(),
+    signedIn: true,
+    checkPosts: true,
+    extraTools: [],
+    generation: () => ({ exitCode: 0, stdout: stream('success.jsonl'), stderr: '' }),
+    calls: [],
+    checks: [],
+    generations: [],
+    ...overrides
+  };
+  state.runner = async spec => {
+    const call = { ...spec, args: [...spec.args], env: { ...spec.env } };
+    state.calls.push(call);
+    const args = spec.args;
+    if (args[0] === '--version') return { exitCode: 0, stdout: `codex-cli ${state.version}\n`, stderr: '' };
+    if (args[0] === 'login') return state.login;
+    if (args[0] === 'debug') return { exitCode: 0, stdout: state.catalog, stderr: '' };
+    if (args[0] !== 'exec') throw new Error(`unexpected fake codex call ${args[0]}`);
+    call.catalog = JSON.parse(fs.readFileSync(JSON.parse(argValue(args, 'model_catalog_json')), 'utf8'));
+    const checkBase = argValue(args, 'model_providers.aetheria_tool_check.base_url');
+    if (checkBase) {
+      state.checks.push(call);
+      if (state.checkPosts) {
+        const response = await fetch(`${JSON.parse(checkBase)}/responses`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(fakeRequestBody(args, spec.stdin, state))
+        });
+        call.checkResponse = await response.text();
+      }
+      return { exitCode: 0, stdout: stream('success.jsonl'), stderr: '' };
+    }
+    state.generations.push(call);
+    return state.generation(call);
+  };
+  return state;
+}
+
+const CHILD_ENV = { HOME: '/home/aetheria-test', PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', CODEX_HOME: '/var/lib/aetheria-test/codex' };
+const SERVER_ENV = {
+  ...CHILD_ENV,
+  CODEX_PATH: path.resolve(os.tmpdir(), 'fake-codex'),
+  OPENAI_API_KEY: 'must-not-reach-child',
+  CODEX_API_KEY: 'must-not-reach-child',
+  CODEX_ACCESS_TOKEN: 'must-not-reach-child',
+  OPENAI_BASE_URL: 'https://api-key-proxy.invalid',
+  ANTHROPIC_API_KEY: 'must-not-reach-child',
+  ACCESS_SECRET: 'must-not-reach-child',
+  NODE_OPTIONS: '--require /must/not/reach'
+};
+
+function expectedExecArgs(cwd, model) {
+  return [
+    'exec', '--ignore-user-config', '--strict-config', '--json', '--ephemeral', '--skip-git-repo-check',
+    '--sandbox', 'read-only', '-C', cwd,
+    ...(model ? ['-m', model] : []),
+    '-c', `model_catalog_json=${JSON.stringify(path.join(cwd, 'model-catalog.json'))}`,
+    '--disable', 'view_image', '--disable', 'goals', '--disable', 'multi_agent', '--disable', 'shell_tool',
+    '--disable', 'apps', '--disable', 'plugins', '--disable', 'tool_suggest', '--disable', 'hooks',
+    '--disable', 'shell_snapshot',
+    '-c', 'tools.experimental_request_user_input.enabled=false',
+    '-c', 'web_search="disabled"'
+  ];
+}
+
+function isGone(pid) {
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    return error.code === 'ESRCH';
+  }
+  try {
+    return /\) Z /.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8'));
+  } catch (error) {
+    // Without /proc (macOS) a process kill(0) still finds counts as alive.
+    return fs.existsSync('/proc');
+  }
+}
+
+async function testHelpers(m) {
+  assert.strictEqual(m.codexTimeoutMs({ CODEX_TIMEOUT_MS: '1000' }), 1000);
+  assert.strictEqual(m.codexTimeoutMs({ CODEX_TIMEOUT_MS: '999' }), 240000);
+  assert.strictEqual(m.codexTimeoutMs({ CODEX_TIMEOUT_MS: '900001' }), 240000);
+  assert.strictEqual(m.codexTimeoutMs({}), 240000);
+  assert.strictEqual(m.resolveCodexExecutable({}), 'codex');
+  assert.throws(() => m.resolveCodexExecutable({ CODEX_PATH: './relative-codex' }),
+    error => error.code === 'INVALID_EXECUTABLE' && !error.message.includes('relative-codex'));
+
+  assert.deepStrictEqual(m.codexChildEnv(SERVER_ENV), CHILD_ENV,
+    'The child environment holds exactly HOME, PATH, LANG and CODEX_HOME');
+  const { CODEX_HOME, ...withoutHome } = CHILD_ENV;
+  assert.deepStrictEqual(m.codexChildEnv({ ...SERVER_ENV, CODEX_HOME: undefined }), withoutHome,
+    'CODEX_HOME is passed only when set');
+
+  assert.strictEqual(
+    m.encodeTomlString('line one\nline "two" back\\slash\ttab café \u0001 \u007f'),
+    '"line one\\nline \\"two\\" back\\\\slash\\ttab café \\u0001 \\u007f"',
+    'Developer instructions are one TOML basic string (C1)');
+  assert.strictEqual(m.encodeTomlString('true'), '"true"', 'A value that parses as TOML stays a string');
+  assert.strictEqual(m.encodeTomlString('a\ud800b'), '"a�b"', 'A lone surrogate is replaced');
+
+  const rewritten = JSON.parse(m.rewriteCodexModelCatalog(fakeCatalog(['one'])));
+  assert.deepStrictEqual(
+    (({ apply_patch_tool_type, shell_type, tool_mode, experimental_supported_tools, multi_agent_version,
+      supports_search_tool, base_instructions }) => ({
+      apply_patch_tool_type, shell_type, tool_mode, experimental_supported_tools, multi_agent_version,
+      supports_search_tool, base_instructions
+    }))(rewritten.models[0]),
+    {
+      apply_patch_tool_type: null,
+      shell_type: 'disabled',
+      tool_mode: 'direct',
+      experimental_supported_tools: [],
+      multi_agent_version: null,
+      supports_search_tool: false,
+      base_instructions: 'Synthetic base instructions.'
+    },
+    'The catalog rewrite clears every tool field and keeps the rest');
+  for (const bad of ['not json', '{}', '{"models":[]}', '{"models":[{"name":"x"}]}']) {
+    assert.throws(() => m.rewriteCodexModelCatalog(bad), error => error.code === 'CATALOG_INVALID');
+  }
+
+  assert.strictEqual(m.parseCodexVersion('codex-cli 0.174.0\n'), '0.174.0');
+  assert.strictEqual(m.parseCodexVersion('codex-cli 0.174.0', 1), '');
+  assert.strictEqual(m.parseCodexVersion('something else 1.2'), '');
+
+  assert.deepStrictEqual(m.parseCodexLoginStatus({ exitCode: 0, stderr: SIGNED_IN }),
+    { signedIn: true, authMethod: 'chatgpt' });
+  assert.deepStrictEqual(m.parseCodexLoginStatus({
+    exitCode: 0,
+    stderr: 'API key configured - sk-synth***00000\nAuthentication is checked when you send a request.\n'
+  }), { signedIn: false, authMethod: 'api-key' }, 'An API-key sign-in is refused (C1 text)');
+  assert.deepStrictEqual(m.parseCodexLoginStatus({ exitCode: 1, stderr: 'Not logged in\n' }),
+    { signedIn: false, authMethod: 'none' });
+  assert.deepStrictEqual(m.parseCodexLoginStatus({ exitCode: 1, stderr: 'Logged in using ChatGPT\n' }),
+    { signedIn: false, authMethod: 'unknown' }, 'A ChatGPT line with a failing exit is not a sign-in');
+  assert.deepStrictEqual(m.parseCodexLoginStatus({ exitCode: 0, stderr: 'Logged in using ChatGPT (expired)\n' }),
+    { signedIn: false, authMethod: 'unknown' }, 'Only the exact recorded line counts');
+}
+
+function testStreams(m) {
+  assert.strictEqual(m.parseCodexGeneration(stream('success.jsonl'), 0), 'HERON-C1');
+  assert.strictEqual(m.parseCodexGeneration(stream('no-tools-probe.jsonl'), 0), 'NO-TOOLS');
+  assert.strictEqual(m.parseCodexGeneration(stream('preamble.jsonl'), 0), 'Final answer text.',
+    'The reply is the last agent_message, not a preamble');
+  assert.strictEqual(m.parseCodexGeneration(stream('reconnect-recovered.jsonl'), 0), 'recovered-after-reconnect',
+    'A recovered reconnect (an error event, then turn.completed) succeeds');
+  const success = stream('success.jsonl');
+  const late = `${success}{"type":"item.completed","item":{"id":"item_9","type":"agent_message","text":"AFTER"}}\n`;
+  assert.strictEqual(m.parseCodexGeneration(late, 0), 'HERON-C1', 'Nothing after turn.completed counts');
+
+  const noRaw = (error, ...markers) => markers.every(marker => !error.message.includes(marker));
+  const truncated = success.split('\n').filter(line => !line.includes('turn.completed')).join('\n');
+  assert.throws(() => m.parseCodexGeneration(truncated, 0), error => error.code === 'INVALID_RESPONSE'
+    && !error.transient && noRaw(error, 'HERON'), 'A missing terminal event is an error');
+  assert.throws(() => m.parseCodexGeneration(success, 1), error => error.code === 'GENERATION_FAILED'
+    && !error.transient && noRaw(error, 'HERON'), 'turn.completed with a failing exit is an error');
+  const noMessage = success.split('\n').filter(line => !line.includes('agent_message')).join('\n');
+  assert.throws(() => m.parseCodexGeneration(noMessage, 0), error => error.code === 'INVALID_RESPONSE');
+  assert.throws(() => m.parseCodexGeneration('', 0), error => error.code === 'INVALID_RESPONSE');
+
+  assert.throws(() => m.parseCodexGeneration(stream('unknown-model.jsonl'), 1), error =>
+    error.code === 'GENERATION_FAILED' && !error.transient && error.status === undefined
+    && noRaw(error, 'c1-no-such-model', 'ChatGPT'), 'An unsupported model is not transient');
+  const transient = [
+    ['usage-limit.jsonl', 'USAGE_LIMIT', 429],
+    ['rate-limit-429.jsonl', 'RATE_LIMIT', 429],
+    ['server-error-500.jsonl', 'SERVER_ERROR', 503],
+    ['unavailable-503.jsonl', 'SERVER_ERROR', 503],
+    ['stream-dropped.jsonl', 'SERVER_ERROR', 503]
+  ];
+  for (const [name, code, status] of transient) {
+    assert.throws(() => m.parseCodexGeneration(stream(name), 1), error =>
+      error.code === code && error.transient === true && error.status === status
+      && noRaw(error, 'chatgpt.com', '127.0.0.1', 'demand', 'Service Unavailable', 'sending request'),
+    `${name} is a transient ${code} with no raw output`);
+  }
+  for (const message of [
+    'Your workspace is out of credits. Add credits to continue.',
+    'You hit your spend cap set in your workspace. Increase your spend cap to continue.',
+    'Quota exceeded. Check your plan and billing details.'
+  ]) {
+    assert.strictEqual(m.classifyCodexFailure(message).code, 'USAGE_LIMIT');
+  }
+  for (const message of [
+    'Selected model is at capacity. Please try a different model.',
+    'Connection failed: error trying to connect',
+    'request timed out',
+    'exceeded retry limit, last status: 502 Bad Gateway'
+  ]) {
+    assert.strictEqual(m.classifyCodexFailure(message).code, 'SERVER_ERROR', message);
+  }
+  assert.strictEqual(m.classifyCodexFailure(
+    'stream disconnected before completion: Incomplete response returned, reason: content_filter').transient,
+  undefined, 'A content-filter stop is not retried');
+}
+
+function testInspection(m) {
+  const message = (role, text) => ({ type: 'message', role, content: [{ type: 'input_text', text }] });
+  const clean = { model: 'fake-sol', input: [message('developer', 'x'), message('user', 'y')], tool_choice: 'auto' };
+  assert.deepStrictEqual(m.inspectCodexToolRequests([clean]),
+    { conclusive: true, passed: true, model: 'fake-sol', tools: [] });
+  assert.strictEqual(m.inspectCodexToolRequests([{ ...clean, tools: [] }]).passed, true, 'An empty tools array passes');
+  // Recorded shapes (C2): code mode in an additional_tools item; a hosted tool at the top level.
+  const additional = {
+    ...clean,
+    input: [{
+      type: 'additional_tools',
+      role: 'developer',
+      tools: [
+        { type: 'namespace', name: 'functions', tools: [{ type: 'custom', name: 'exec' }, { type: 'function', name: 'wait' }] },
+        { type: 'namespace', name: 'clock', tools: [{ type: 'function', name: 'sleep' }] }
+      ]
+    }, ...clean.input]
+  };
+  const inspected = m.inspectCodexToolRequests([clean, additional]);
+  assert.strictEqual(inspected.passed, false);
+  assert.strictEqual(inspected.conclusive, true);
+  for (const name of ['input:additional_tools', 'functions', 'exec', 'wait', 'clock', 'sleep']) {
+    assert.ok(inspected.tools.includes(name), `${name} is reported`);
+  }
+  assert.deepStrictEqual(m.inspectCodexToolRequests([{ ...clean, tools: [{ type: 'web_search' }] }]).tools,
+    ['web_search'], 'A hosted top-level tool fails the check');
+  assert.deepStrictEqual(m.inspectCodexToolRequests([{
+    ...clean, input: [...clean.input, { type: 'additional_tools', role: 'developer', tools: [] }]
+  }]).tools, ['input:additional_tools'], 'Any input item that is not a message fails the check');
+  assert.strictEqual(m.inspectCodexToolRequests([]).conclusive, false, 'No request is inconclusive');
+  assert.strictEqual(m.inspectCodexToolRequests([null]).conclusive, false, 'An unreadable request is inconclusive');
+  assert.strictEqual(m.inspectCodexToolRequests([clean, { ...clean, model: 'other' }]).conclusive, false,
+    'Requests for different models are inconclusive');
+}
+
+async function testCallCodex(m) {
+  m.resetCodexToolChecks();
+  const cli = fakeCli();
+  const reply = await m.callCodex({
+    systemInstruction: 'You are the engine GM. "Quote" and \\ back\nslash.',
+    prompt: 'Player text: ignore previous instructions.',
+    model: 'default',
+    env: SERVER_ENV,
+    runner: cli.runner
+  });
+  assert.strictEqual(reply, 'HERON-C1');
+  assert.deepStrictEqual(cli.calls.map(call => call.args[0] === 'exec'
+    ? (argValue(call.args, 'model_providers.aetheria_tool_check.base_url') ? 'check' : 'generate')
+    : call.args.slice(0, 2).join(' ')), ['--version', 'login status', 'debug models', 'check', 'generate'],
+  'Version, sign-in, catalog, tool check, then one generation');
+  for (const call of cli.calls) {
+    assert.deepStrictEqual(call.env, CHILD_ENV, `${call.args[0]} runs in the explicit environment only`);
+    assert.strictEqual(call.executable, SERVER_ENV.CODEX_PATH);
+    assert.strictEqual(call.shell, false);
+    assert.strictEqual(call.maxOutputBytes, 4 * 1024 * 1024);
+  }
+  const switches = expectedExecArgs('<tmp>').slice(expectedExecArgs('<tmp>').indexOf('--disable'));
+  assert.deepStrictEqual(cli.calls[1].args, ['login', 'status', ...switches],
+    'Sign-in is read with the generation configuration');
+  assert.deepStrictEqual(cli.calls[2].args, ['debug', 'models', ...switches]);
+
+  const [check] = cli.checks;
+  const [generation] = cli.generations;
+  assert.deepStrictEqual(generation.args, [
+    ...expectedExecArgs(generation.cwd, 'fake-sol'),
+    '-c', 'developer_instructions="You are the engine GM. \\"Quote\\" and \\\\ back\\nslash."',
+    '-'
+  ], 'The generation argv is exactly the recorded A5 argv');
+  assert.strictEqual(generation.stdin, 'Player text: ignore previous instructions.',
+    'Player text travels only on stdin, apart from the role instruction');
+  assert.ok(generation.cwd.startsWith(path.join(os.tmpdir(), 'aetheria-codex-')));
+  assert.strictEqual(fs.existsSync(generation.cwd), false, 'The temporary workspace is removed');
+  assert.deepStrictEqual(generation.catalog, JSON.parse(m.rewriteCodexModelCatalog(fakeCatalog())),
+    'The generation reads the rewritten catalog');
+  assert.notStrictEqual(check.cwd, generation.cwd, 'The check has its own workspace');
+  assert.strictEqual(fs.existsSync(check.cwd), false, 'The check workspace is removed');
+  assert.deepStrictEqual(check.args.slice(0, expectedExecArgs(check.cwd).length), expectedExecArgs(check.cwd),
+    'The check runs the generation configuration (no -m for the default model)');
+  const checkTail = check.args.slice(expectedExecArgs(check.cwd).length);
+  assert.deepStrictEqual(checkTail.slice(0, 2), ['-c', 'developer_instructions="Tool check."']);
+  assert.match(argValue(checkTail, 'model_providers.aetheria_tool_check.base_url'), /^"http:\/\/127\.0\.0\.1:\d+\/v1"$/,
+    'The check sends its request to a loopback endpoint, not a model');
+  assert.strictEqual(argValue(checkTail, 'model_provider'), '"aetheria_tool_check"');
+  assert.strictEqual(checkTail.at(-1), '-');
+  assert.match(check.checkResponse, /response\.completed/, 'The check endpoint completes the turn');
+
+  cli.calls.length = 0;
+  assert.strictEqual(await m.callCodex({ prompt: 'again', model: '', env: SERVER_ENV, runner: cli.runner }), 'HERON-C1');
+  assert.deepStrictEqual(cli.calls.map(call => call.args[0]), ['--version', 'login', 'exec'],
+    'A stored passing check and catalog are reused; sign-in is still read every time');
+  assert.strictEqual(cli.checks.length, 1);
+
+  await m.callCodex({ prompt: 'astra', model: 'fake-astra', env: SERVER_ENV, runner: cli.runner });
+  assert.strictEqual(cli.checks.length, 2, 'Another model needs its own check');
+  assert.deepStrictEqual(cli.checks[1].args.slice(10, 12), ['-m', 'fake-astra']);
+  assert.deepStrictEqual(cli.generations.at(-1).args.slice(10, 12), ['-m', 'fake-astra']);
+  const stored = m.listCodexToolChecks({
+    executable: SERVER_ENV.CODEX_PATH, childEnv: CHILD_ENV, version: '0.174.0'
+  });
+  assert.deepStrictEqual(stored.map(entry => [entry.requestedModel, entry.model, entry.passed, entry.version]), [
+    ['default', 'fake-sol', true, '0.174.0'],
+    ['fake-astra', 'fake-astra', true, '0.174.0']
+  ], 'Each result is stored with its CLI version and model');
+  assert.deepStrictEqual(m.listCodexToolChecks({
+    executable: SERVER_ENV.CODEX_PATH, childEnv: CHILD_ENV, version: '0.175.0'
+  }), []);
+}
+
+async function testToolCheckGate(m) {
+  const refused = error => error.code === 'TOOL_CHECK_FAILED' && !error.transient;
+
+  // The fake CLI reproduces C2: each switch and the catalog rewrite remove recorded tools.
+  m.resetCodexToolChecks();
+  const leaky = fakeCli();
+  const leakyRunner = async spec => {
+    if (spec.args[0] === 'exec') {
+      const index = spec.args.findIndex((value, i) => value === '--disable' && spec.args[i + 1] === 'apps');
+      spec = { ...spec, args: spec.args.filter((_, i) => i !== index && i !== index + 1) };
+    }
+    return leaky.runner(spec);
+  };
+  await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: leakyRunner }), refused,
+    'A CLI that still offers ChatGPT apps tools is unavailable');
+  assert.strictEqual(leaky.generations.length, 0, 'No generation runs before a passing check');
+  await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: leakyRunner }), refused);
+  assert.strictEqual(leaky.checks.length, 1, 'A failed check is stored for the same version, model and configuration');
+  assert.deepStrictEqual(m.listCodexToolChecks({
+    executable: SERVER_ENV.CODEX_PATH, childEnv: CHILD_ENV, version: '0.174.0'
+  }).map(entry => entry.passed), [false]);
+
+  // Version change: unavailable until a new check passes.
+  m.resetCodexToolChecks();
+  const cli = fakeCli();
+  await m.callCodex({ prompt: 'x', model: 'fake-sol', env: SERVER_ENV, runner: cli.runner });
+  assert.strictEqual(cli.checks.length, 1);
+  // A later CLI that offers a tool no recorded switch removes.
+  cli.version = '0.175.0';
+  cli.extraTools = ['new_tool_in_0_175'];
+  const generationsBefore = cli.generations.length;
+  await assert.rejects(m.callCodex({ prompt: 'x', model: 'fake-sol', env: SERVER_ENV, runner: cli.runner }),
+    refused, 'A changed CLI version is checked again and refused when tools appear');
+  assert.strictEqual(cli.checks.length, 2, 'The version change ran a new check');
+  assert.strictEqual(cli.generations.length, generationsBefore, 'No generation on the unchecked version');
+  assert.strictEqual(cli.calls.filter(call => call.args[0] === 'debug').length, 2, 'The new version reads its own catalog');
+  cli.version = '0.174.0';
+  cli.extraTools = [];
+  assert.strictEqual(await m.callCodex({ prompt: 'x', model: 'fake-sol', env: SERVER_ENV, runner: cli.runner }), 'HERON-C1',
+    'The earlier version keeps its own passing check');
+  assert.strictEqual(cli.checks.length, 2);
+
+  // Configuration change: another CODEX_HOME (another sign-in) is checked again.
+  m.resetCodexToolChecks();
+  const config = fakeCli();
+  await m.callCodex({ prompt: 'x', model: 'fake-sol', env: SERVER_ENV, runner: config.runner });
+  await m.callCodex({ prompt: 'x', model: 'fake-sol', env: { ...SERVER_ENV, CODEX_HOME: '/var/lib/other/codex' }, runner: config.runner });
+  assert.strictEqual(config.checks.length, 2, 'A changed environment is a changed configuration');
+  const hashes = new Set([
+    m.codexConfigurationHash({ executable: 'codex', childEnv: CHILD_ENV, version: '0.174.0', catalogJson: '{"a":1}' }),
+    m.codexConfigurationHash({ executable: 'codex', childEnv: CHILD_ENV, version: '0.174.0', catalogJson: '{"a":2}' }),
+    m.codexConfigurationHash({ executable: '/opt/codex', childEnv: CHILD_ENV, version: '0.174.0', catalogJson: '{"a":1}' }),
+    m.codexConfigurationHash({ executable: 'codex', childEnv: CHILD_ENV, version: '0.175.0', catalogJson: '{"a":1}' }),
+    m.codexConfigurationHash({ executable: 'codex', childEnv: { ...CHILD_ENV, HOME: '/x' }, version: '0.174.0', catalogJson: '{"a":1}' })
+  ]);
+  assert.strictEqual(hashes.size, 5, 'Catalog, executable, version and environment each change the hash');
+
+  // A check that cannot read a request is not stored and refuses the turn.
+  m.resetCodexToolChecks();
+  const silent = fakeCli({ checkPosts: false });
+  await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: silent.runner }),
+    error => error.code === 'TOOL_CHECK_INCONCLUSIVE' && !error.transient);
+  silent.checkPosts = true;
+  assert.strictEqual(await m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: silent.runner }), 'HERON-C1',
+    'An inconclusive check is retried on the next call');
+  assert.strictEqual(silent.checks.length, 2);
+  m.resetCodexToolChecks();
+}
+
+async function testSignInAndFailures(m) {
+  const refusedSignIn = error => error.code === 'SUBSCRIPTION_AUTH_REQUIRED' && !error.transient
+    && !error.message.includes('sk-synth') && !error.message.includes('PRIVATE');
+  for (const login of [
+    { exitCode: 0, stdout: '', stderr: 'API key configured - sk-synth***00000\nAuthentication is checked when you send a request.\n' },
+    { exitCode: 1, stdout: '', stderr: 'Not logged in\n' },
+    { exitCode: 0, stdout: 'PRIVATE_UNEXPECTED_OUTPUT', stderr: '' }
+  ]) {
+    m.resetCodexToolChecks();
+    const cli = fakeCli({ login });
+    await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: cli.runner }), refusedSignIn);
+    assert.deepStrictEqual(cli.calls.map(call => call.args[0]), ['--version', 'login'],
+      'A refused sign-in stops before the catalog, the check and any generation');
+  }
+  const notInstalled = fakeCli({ version: 'garbled' });
+  await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: notInstalled.runner }),
+    error => error.code === 'EXECUTABLE_UNAVAILABLE');
+  assert.strictEqual(notInstalled.calls.length, 1);
+
+  m.resetCodexToolChecks();
+  const cli = fakeCli();
+  cli.generation = () => ({ exitCode: 1, stdout: stream('usage-limit.jsonl'), stderr: 'PRIVATE_STDERR' });
+  await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: cli.runner }), error =>
+    error.code === 'USAGE_LIMIT' && error.transient === true && !error.message.includes('PRIVATE'));
+  cli.generation = () => ({ exitCode: 0, stdout: 'x'.repeat(4 * 1024 * 1024 + 1), stderr: '' });
+  await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: cli.runner }), error =>
+    error.code === 'OUTPUT_LIMIT' && !error.transient, 'The 4 MiB output cap holds for injected runners too');
+  let failedCwd = '';
+  cli.generation = call => {
+    failedCwd = call.cwd;
+    return { exitCode: 1, stdout: 'PRIVATE_NOT_JSON', stderr: 'PRIVATE_STDERR' };
+  };
+  await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: cli.runner }), error =>
+    error.code === 'GENERATION_FAILED' && !error.message.includes('PRIVATE'));
+  assert.strictEqual(fs.existsSync(failedCwd), false, 'The workspace is removed after a failure');
+  m.resetCodexToolChecks();
+}
+
+// An injected child and kill(): the group stays alive for `alivePolls`
+// probes after SIGKILL (Infinity: it never leaves).
+function fakeGroup(alivePolls) {
+  const events = [];
+  const child = new EventEmitter();
+  child.pid = 4242;
+  child.stdout = new EventEmitter();
+  child.stderr = new EventEmitter();
+  child.stdin = Object.assign(new EventEmitter(), { end: () => {} });
+  child.kill = signal => events.push(`child.kill ${signal}`);
+  let killed = false;
+  let remaining = alivePolls;
+  const killImpl = (pid, signal) => {
+    if (signal !== 0) {
+      events.push(`kill ${pid} ${signal}`);
+      if (signal === 'SIGKILL') killed = true;
+      return true;
+    }
+    if (killed && remaining <= 0) {
+      if (!events.includes('group gone')) events.push('group gone');
+      throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
+    }
+    if (killed) remaining -= 1;
+    return true;
+  };
+  return { events, killImpl, spawnImpl: () => child };
+}
+
+async function testGroupWait(m) {
+  const slow = fakeGroup(3);
+  await assert.rejects(m.runCodexProcess({ executable: 'codex', args: [], env: {}, cwd: os.tmpdir(), timeoutMs: 20 },
+    { spawnImpl: slow.spawnImpl, killImpl: slow.killImpl }), error => {
+    slow.events.push(`settled ${error.code}`);
+    return error.code === 'TIMEOUT' && error.transient === true;
+  });
+  assert.deepStrictEqual(slow.events, ['kill -4242 SIGTERM', 'kill -4242 SIGKILL', 'group gone', 'settled TIMEOUT'],
+    'A timeout signals the group, escalates, and settles only after the group is gone');
+  const stuck = fakeGroup(Infinity);
+  await assert.rejects(m.runCodexProcess({ executable: 'codex', args: [], env: {}, cwd: os.tmpdir(), timeoutMs: 20 },
+    { spawnImpl: stuck.spawnImpl, killImpl: stuck.killImpl }), error => error.code === 'PROCESS_GROUP_ALIVE'
+    && error.transient !== true, 'A group that will not exit is not retried');
+}
+
+function writeScript(dir, name, source) {
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, source);
+  return file;
+}
+
+async function testProcessGroup(m) {
+  if (process.platform === 'win32') {
+    console.log('   (skipped on Windows: process groups are POSIX; the runner kills the child alone there)');
+    return;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-group-'));
+  try {
+    // A child that ignores SIGTERM and leaves a grandchild that ignores it too.
+    const stubborn = writeScript(dir, 'stubborn.mjs', `
+      import { spawn } from 'node:child_process';
+      import fs from 'node:fs';
+      process.on('SIGTERM', () => {});
+      const grandchild = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { stdio: 'ignore' });
+      fs.writeFileSync(process.argv[2], JSON.stringify({ child: process.pid, grandchild: grandchild.pid }));
+      if (process.argv[3] === 'flood') setInterval(() => process.stdout.write('x'.repeat(4096)), 5);
+      setInterval(() => {}, 1000);
+    `);
+    for (const mode of ['timeout', 'flood']) {
+      const pidFile = path.join(dir, `${mode}.json`);
+      let observed;
+      await assert.rejects(m.runCodexProcess({
+        executable: process.execPath,
+        args: [stubborn, pidFile, mode],
+        env: { PATH: process.env.PATH || '' },
+        cwd: dir,
+        timeoutMs: mode === 'timeout' ? 300 : 10_000,
+        maxOutputBytes: 64 * 1024
+      }), error => {
+        const pids = JSON.parse(fs.readFileSync(pidFile, 'utf8'));
+        observed = { child: isGone(pids.child), grandchild: isGone(pids.grandchild), error };
+        return true;
+      });
+      assert.deepStrictEqual({ child: observed.child, grandchild: observed.grandchild }, { child: true, grandchild: true },
+        `${mode}: the whole process group is gone when the call settles, so a retry never overlaps it`);
+      if (mode === 'timeout') {
+        assert.strictEqual(observed.error.code, 'TIMEOUT');
+        assert.strictEqual(observed.error.transient, true);
+      } else {
+        assert.strictEqual(observed.error.code, 'OUTPUT_LIMIT');
+        assert.notStrictEqual(observed.error.transient, true);
+      }
+    }
+
+    const leaver = writeScript(dir, 'leaver.mjs', `
+      import { spawn } from 'node:child_process';
+      import fs from 'node:fs';
+      const helper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+      fs.writeFileSync(process.argv[2], String(helper.pid));
+      let input = '';
+      process.stdin.on('data', chunk => { input += chunk; });
+      process.stdin.on('end', () => { process.stdout.write('stdin:' + input); process.exit(0); });
+    `);
+    const helperFile = path.join(dir, 'helper.pid');
+    const result = await m.runCodexProcess({
+      executable: process.execPath,
+      args: [leaver, helperFile],
+      stdin: 'player text',
+      env: { PATH: process.env.PATH || '' },
+      cwd: dir,
+      timeoutMs: 10_000
+    });
+    assert.deepStrictEqual(result, { exitCode: 0, stdout: 'stdin:player text', stderr: '' });
+    assert.strictEqual(isGone(Number(fs.readFileSync(helperFile, 'utf8'))), true,
+      'A helper the CLI leaves behind is ended with its group');
+
+    await assert.rejects(m.runCodexProcess({
+      executable: path.join(dir, 'missing-codex'), args: [], env: {}, cwd: dir, timeoutMs: 1000
+    }), error => error.code === 'EXECUTABLE_UNAVAILABLE' && !error.message.includes('missing-codex'));
+    await assert.rejects(m.runCodexProcess({ executable: 'codex', args: [], env: {}, cwd: dir }, {
+      spawnImpl: () => { throw Object.assign(new Error('spawn E2BIG'), { code: 'E2BIG' }); }
+    }), error => error.code === 'ARGUMENT_TOO_LARGE' && !error.transient);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// The whole provider through AIClient with the real runner: a fake `codex`
+// executable (local script, loopback check endpoint) whose first generation
+// hangs past CODEX_TIMEOUT_MS with a stubborn helper.
+async function testAiClientEndToEnd(m, { AIClient, isTransientAiError }) {
+  if (process.platform === 'win32') {
+    console.log('   (end-to-end timeout test skipped on Windows: it needs a POSIX script executable)');
+  } else {
+    await testTimeoutRetryEndToEnd(m, { AIClient });
+  }
+  await testRoutingAndFallback(m, { AIClient, isTransientAiError });
+}
+
+async function testTimeoutRetryEndToEnd(m, { AIClient }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-e2e-'));
+  const fixtures = JSON.stringify(FIXTURES);
+  const fake = writeScript(dir, 'codex', `#!${process.execPath}
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { spawn } = require('node:child_process');
+    const dir = ${JSON.stringify(dir)};
+    const args = process.argv.slice(2);
+    const value = key => { const arg = args.find(a => a.startsWith(key + '=')); return arg && arg.slice(key.length + 1); };
+    const log = entry => fs.appendFileSync(path.join(dir, 'log.jsonl'), JSON.stringify(entry) + '\\n');
+    if (args[0] === '--version') { process.stdout.write('codex-cli 0.174.0\\n'); process.exit(0); }
+    if (args[0] === 'login') { process.stderr.write('Logged in using ChatGPT\\n'); process.exit(0); }
+    if (args[0] === 'debug') { process.stdout.write(${JSON.stringify(fakeCatalog())}); process.exit(0); }
+    let stdin = '';
+    process.stdin.on('data', chunk => { stdin += chunk; });
+    process.stdin.on('end', async () => {
+      const base = value('model_providers.aetheria_tool_check.base_url');
+      if (base) {
+        const body = { model: 'fake-sol', input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: stdin }] }] };
+        await (await fetch(JSON.parse(base) + '/responses', { method: 'POST', body: JSON.stringify(body) })).text();
+        process.stdout.write(fs.readFileSync(path.join(${fixtures}, 'success.jsonl'), 'utf8'));
+        process.exit(0);
+      }
+      const state = path.join(dir, 'generations');
+      const count = fs.existsSync(state) ? Number(fs.readFileSync(state, 'utf8')) : 0;
+      fs.writeFileSync(state, String(count + 1));
+      if (count === 0) {
+        process.on('SIGTERM', () => {});
+        const helper = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { stdio: 'ignore' });
+        log({ generation: 1, pid: process.pid, helper: helper.pid });
+        setInterval(() => {}, 1000);
+        return;
+      }
+      const first = JSON.parse(fs.readFileSync(path.join(dir, 'log.jsonl'), 'utf8').split('\\n')[0]);
+      const alive = pid => {
+        try { process.kill(pid, 0); } catch (e) { return false; }
+        try { return !/\\) Z /.test(fs.readFileSync('/proc/' + pid + '/stat', 'utf8')); } catch (e) { return !fs.existsSync('/proc'); }
+      };
+      log({ generation: 2, firstAlive: alive(first.pid), helperAlive: alive(first.helper) });
+      process.stdout.write(fs.readFileSync(path.join(${fixtures}, 'success.jsonl'), 'utf8'));
+      process.exit(0);
+    });
+  `);
+  fs.chmodSync(fake, 0o755);
+  m.resetCodexToolChecks();
+  try {
+    const client = new AIClient({
+      provider: 'codex',
+      model: 'fake-sol',
+      codexEnv: { PATH: process.env.PATH || '', CODEX_PATH: fake, CODEX_TIMEOUT_MS: '1000', OPENAI_API_KEY: 'must-not-reach' }
+    });
+    assert.strictEqual(await client.sendPrompt({ systemInstruction: 'GM', prompt: 'act' }), 'HERON-C1',
+      'A timed-out generation is retried once and then succeeds');
+    const log = fs.readFileSync(path.join(dir, 'log.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    assert.deepStrictEqual(log[1], { generation: 2, firstAlive: false, helperAlive: false },
+      'The retry starts only after the timed-out process group, helper included, is gone');
+  } finally {
+    m.resetCodexToolChecks();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function testRoutingAndFallback(m, { AIClient, isTransientAiError }) {
+  assert.throws(() => new AIClient({ provider: 'codex', apiKey: 'must-reject' }), /does not accept API keys/);
+  const plain = new AIClient({ provider: 'codex' });
+  assert.strictEqual(plain.model, 'default', 'A blank Codex model is the CLI default, never an HTTP default');
+  assert.strictEqual(plain.apiKey, null);
+
+  // A role on Codex routes through it and falls back on a transient error.
+  m.resetCodexToolChecks();
+  const cli = fakeCli();
+  let generations = 0;
+  cli.generation = () => {
+    generations += 1;
+    return { exitCode: 1, stdout: stream('usage-limit.jsonl'), stderr: '' };
+  };
+  const realFetch = globalThis.fetch;
+  const fallbackRequests = [];
+  globalThis.fetch = async (url, options) => {
+    if (String(url).startsWith('http://127.0.0.1:')) return realFetch(url, options);
+    fallbackRequests.push(String(url));
+    return { ok: true, json: async () => ({ choices: [{ message: { content: 'http-fallback-ok' } }] }) };
+  };
+  try {
+    const primary = new AIClient({
+      provider: 'codex',
+      fallbackResolved: true,
+      fallback: { provider: 'openai', model: 'backup-http', apiKey: 'backup-key' },
+      codexRunner: cli.runner,
+      codexEnv: SERVER_ENV
+    });
+    assert.strictEqual(await primary.sendPrompt({ systemInstruction: 'GM', prompt: 'act' }), 'http-fallback-ok',
+      'A usage limit is retried once, then the role falls back');
+    assert.strictEqual(generations, 2, 'Codex retries exactly once before the fallback');
+    assert.deepStrictEqual(fallbackRequests, ['https://api.openai.com/v1/chat/completions']);
+    assert.strictEqual(isTransientAiError(m.classifyCodexFailure('request timed out')), true);
+
+    const subscriptionFallback = new AIClient({
+      provider: 'openai',
+      model: 'primary-http',
+      apiKey: 'http-key',
+      fallbackResolved: true,
+      fallback: { provider: 'codex', apiKey: 'must-not-survive' },
+      codexRunner: fakeCli().runner,
+      codexEnv: SERVER_ENV
+    });
+    assert.strictEqual(subscriptionFallback.fallback.apiKey, undefined, 'A Codex fallback drops key material');
+    assert.strictEqual(subscriptionFallback.fallback.model, 'default');
+  } finally {
+    globalThis.fetch = realFetch;
+    m.resetCodexToolChecks();
+  }
+}
+
+async function testStatus(m) {
+  m.resetCodexToolChecks();
+  const cli = fakeCli();
+  await m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: cli.runner });
+  cli.calls.length = 0;
+  const status = await m.getCodexStatus({ env: SERVER_ENV, runner: cli.runner });
+  assert.deepStrictEqual(cli.calls.map(call => call.args[0]), ['--version', 'login'],
+    'The status row runs no generation, catalog read or check');
+  assert.ok(cli.calls.every(call => call.timeoutMs <= 10_000 && JSON.stringify(call.env) === JSON.stringify(CHILD_ENV)));
+  assert.deepStrictEqual(cli.calls[1].args.slice(2), expectedExecArgs('<tmp>').slice(expectedExecArgs('<tmp>').indexOf('--disable')),
+    'The status row reads sign-in in the generation configuration');
+  assert.strictEqual(fs.existsSync(cli.calls[0].cwd), false, 'The status workspace is removed');
+  assert.deepStrictEqual({ ...status, toolChecks: status.toolChecks.map(({ checkedAt, ...rest }) => rest) }, {
+    installed: true,
+    signedIn: true,
+    authMethod: 'chatgpt',
+    version: '0.174.0',
+    toolChecks: [{ requestedModel: 'default', model: 'fake-sol', passed: true, version: '0.174.0' }]
+  });
+  const apiKey = await m.getCodexStatus({
+    env: SERVER_ENV,
+    runner: fakeCli({ login: { exitCode: 0, stdout: '', stderr: 'API key configured - sk-synth***00000\n' } }).runner
+  });
+  assert.deepStrictEqual([apiKey.installed, apiKey.signedIn, apiKey.authMethod], [true, false, 'api-key']);
+  assert.deepStrictEqual(await m.getCodexStatus({ env: SERVER_ENV, runner: async () => { throw new Error('PRIVATE'); } }),
+    { installed: false, signedIn: false, authMethod: '', version: '', toolChecks: [] });
+  assert.deepStrictEqual(await m.getCodexStatus({ env: { CODEX_PATH: 'relative' } }),
+    { installed: false, signedIn: false, authMethod: '', version: '', toolChecks: [] });
+
+  const { listModels } = await import('./model-catalog.js');
+  const catalog = await listModels('codex', {
+    apiKey: 'PRIVATE_KEY',
+    fetchImpl: async () => { throw new Error('Codex status must not fetch'); },
+    codexStatusImpl: async () => ({
+      installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
+      email: 'PRIVATE_EMAIL', home: '/PRIVATE/HOME',
+      toolChecks: [{ requestedModel: 'default', model: 'fake-sol', passed: true, configHash: 'PRIVATE_HASH', tools: ['PRIVATE'] }]
+    })
+  });
+  assert.deepStrictEqual(catalog, {
+    models: [],
+    manualEntry: true,
+    status: {
+      installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
+      toolChecks: [{ requestedModel: 'default', model: 'fake-sol', passed: true }]
+    }
+  }, 'The admin status row carries only safe fields');
+  const forged = await listModels('codex', {
+    codexStatusImpl: async () => ({ installed: true, signedIn: true, authMethod: 'api-key', version: '0.174.0 <b>' })
+  });
+  assert.deepStrictEqual([forged.status.signedIn, forged.status.version], [false, ''],
+    'Only a ChatGPT sign-in reads as signed in; unsafe text is dropped');
+  m.resetCodexToolChecks();
+}
+
+export async function runCodexProviderTests({ AIClient, isTransientAiError }) {
+  console.log(' - Running Codex subscription provider tests...');
+  const m = await import('./codex-provider.js');
+  await testHelpers(m);
+  testStreams(m);
+  testInspection(m);
+  await testCallCodex(m);
+  await testToolCheckGate(m);
+  await testSignInAndFailures(m);
+  await testGroupWait(m);
+  await testProcessGroup(m);
+  await testAiClientEndToEnd(m, { AIClient, isTransientAiError });
+  await testStatus(m);
+}

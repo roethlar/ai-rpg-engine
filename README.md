@@ -34,6 +34,7 @@ The engine stores all events in a persistent SQLite database, which double-funct
 - **OpenAI GPT**
 - **Anthropic Claude**
 - **Claude Code** (the server process's logged-in Claude.ai subscription; no API key)
+- **Codex** (the server process's ChatGPT sign-in through the Codex CLI; plain replies, no API key)
 - **xAI Grok**
 - **Ollama** (local models)
 - **Custom OpenAI-Compatible** (LM Studio, OpenRouter, Groq, etc.)
@@ -91,6 +92,23 @@ Claude Code without repository tools, settings, MCP servers, browser access, or 
 In `/admin`, the Claude Code provider row reports safe install/login/plan status without making a
 generation call. It has no API-key control and accepts a manually entered model id because Claude
 Code does not expose a documented machine-readable account model catalog.
+
+**Codex subscription provider**: install the Codex CLI and sign the server process's account in
+with ChatGPT (`codex login`), then set `AI_PROVIDER=codex` or assign a `codex` model in `/admin`.
+`codex login status` must say "Logged in using ChatGPT": an API-key sign-in, or none, is refused,
+and `OPENAI_API_KEY`, `CODEX_API_KEY` and other provider variables never reach the CLI (it gets only
+`HOME`, `PATH`, `LANG` and, when set, `CODEX_HOME`). Leave `AI_MODEL` blank or `default` for the
+CLI's own choice, or name a model from `codex debug models`. Set `CODEX_PATH` to the CLI's absolute
+path if `codex` is not on the server's `PATH`; `CODEX_TIMEOUT_MS` may override the 240-second limit
+(1,000 through 900,000 milliseconds), after which the CLI's whole process group is stopped before
+any retry. Game turns get plain replies: the provider rewrites the CLI's model catalog and turns
+off its tools, and before the first turn on each CLI version and model it checks, against a
+loopback endpoint and without a model call, that the request the CLI builds offers the model no
+tool. Until that check passes, the provider is unavailable for that model. The Council role's
+instruction goes in as Codex's developer instructions, the player's text on standard input; the CLI
+also runs in its read-only sandbox, with no session files. Codex still sends the model any
+`AGENTS.md` in the account's Codex home (`CODEX_HOME`, by default `~/.codex`), so keep none there.
+In `/admin` the Codex row reports install, sign-in and tool-check status without a generation.
 
 **Fallback tier**: transient provider errors (overload, rate limit, timeout) retry once, then fail
 over per-call to the fallback assigned to that Council role. A blank stored fallback retains the
@@ -193,7 +211,9 @@ service's own account: if the service's `PATH` lacks `claude`, set
 `CLAUDE_CODE_PATH` to its absolute path. That account must be signed in
 interactively with `claude auth login` (a Claude subscription); a login made
 with `claude setup-token` reports a different sign-in method and is refused.
-Usage counts against that subscription.
+Usage counts against that subscription. Codex works the same way
+(`AI_PROVIDER=codex`, `CODEX_PATH`; a ChatGPT sign-in made with `codex login`
+by the service's account), as described under the Codex subscription provider.
 
 **Behind a reverse proxy.** Rate limits (10 turns, 5 campaign creations and
 20 admin requests a minute) count per client address, so without

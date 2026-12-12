@@ -108,7 +108,7 @@ export function resolveModelCatalogRequest(body, storedRaw, env = process.env) {
     }
   }
 
-  if (provider === 'claude-code') {
+  if (provider === 'claude-code' || provider === 'codex') {
     return { provider, apiKey: '', baseUrl: '', ollamaUrl: '' };
   }
 
@@ -532,6 +532,7 @@ app.post('/api/admin/models/catalog', async (req, res) => {
       ...options,
       fetchImpl: app.locals.modelCatalogFetch || globalThis.fetch,
       claudeCodeStatusImpl: app.locals.claudeCodeStatusImpl,
+      codexStatusImpl: app.locals.codexStatusImpl,
       env: process.env
     });
     res.json(result);

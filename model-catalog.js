@@ -2,11 +2,12 @@ import {
   validateUrlForSsrfAsync
 } from './api-client.js';
 import { getClaudeCodeStatus } from './claude-code-provider.js';
+import { getCodexStatus } from './codex-provider.js';
 
 const CATALOG_TIMEOUT_MS = 10_000;
 const MAX_MODEL_ID_LENGTH = 400;
 const SUPPORTED_PROVIDERS = new Set([
-  'gemini', 'openai', 'claude', 'grok', 'ollama', 'custom', 'claude-code'
+  'gemini', 'openai', 'claude', 'grok', 'ollama', 'custom', 'claude-code', 'codex'
 ]);
 
 export class ModelCatalogError extends Error {
@@ -125,6 +126,27 @@ function safeClaudeCodeStatus(raw) {
   };
 }
 
+const CODEX_AUTH_METHODS = new Set(['chatgpt', 'api-key', 'none', 'unknown']);
+
+function safeCodexStatus(raw) {
+  const authMethod = CODEX_AUTH_METHODS.has(raw?.authMethod) ? raw.authMethod : '';
+  const version = safeStatusField(raw?.version, /^[0-9A-Za-z.-]*$/);
+  const toolChecks = Array.isArray(raw?.toolChecks) ? raw.toolChecks.slice(0, 32) : [];
+  return {
+    installed: raw?.installed === true,
+    signedIn: raw?.signedIn === true && authMethod === 'chatgpt',
+    authMethod,
+    version,
+    toolChecks: toolChecks
+      .filter(check => check && typeof check === 'object')
+      .map(check => ({
+        requestedModel: safeStatusField(check.requestedModel, /^[A-Za-z0-9._:-]*$/),
+        model: safeStatusField(check.model, /^[A-Za-z0-9._:-]*$/),
+        passed: check.passed === true
+      }))
+  };
+}
+
 async function fetchCatalogJson(provider, url, options, fetchImpl, timeoutMs) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -212,6 +234,7 @@ export async function listModels(provider, {
   ollamaUrl = '',
   fetchImpl = globalThis.fetch,
   claudeCodeStatusImpl = getClaudeCodeStatus,
+  codexStatusImpl = getCodexStatus,
   timeoutMs = CATALOG_TIMEOUT_MS,
   env = process.env
 } = {}) {
@@ -230,6 +253,16 @@ export async function listModels(provider, {
       rawStatus = {};
     }
     return { models: [], manualEntry: true, status: safeClaudeCodeStatus(rawStatus) };
+  }
+
+  if (provider === 'codex') {
+    let rawStatus;
+    try {
+      rawStatus = await codexStatusImpl({ env, timeoutMs });
+    } catch (error) {
+      rawStatus = {};
+    }
+    return { models: [], manualEntry: true, status: safeCodexStatus(rawStatus) };
   }
 
   let url;

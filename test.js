@@ -30,6 +30,7 @@ import { runClassCouncilJsonTests } from './test-class-council-json.mjs';
 import { runRulesEffectsTests } from './test-rules-effects.mjs';
 import { runClassActionTests } from './test-class-actions.mjs';
 import { runClassPortabilityTests } from './test-class-portability.mjs';
+import { runCodexProviderTests } from './test-codex-provider.mjs';
 import { createCheckRecord } from './rules-resolution.js';
 
 // Hermetic store: db.js opens its file at module load, and several tests
@@ -985,8 +986,9 @@ async function testAdminModelRegistryV2() {
   for (const secret of ['stored-primary-key', 'stored-role-key', 'stored-voice-key', 'stored-image-key']) {
     assert.strictEqual(maskedRaw.includes(secret), false, `Masked v2 DTO must not contain ${secret}`);
   }
-  assert.deepStrictEqual(Object.keys(masked.providers), ['gemini', 'openai', 'claude', 'grok', 'ollama', 'custom', 'claude-code']);
+  assert.deepStrictEqual(Object.keys(masked.providers), ['gemini', 'openai', 'claude', 'grok', 'ollama', 'custom', 'claude-code', 'codex']);
   assert.deepStrictEqual(masked.providers['claude-code'], {}, 'Claude Code exposes no key or endpoint fields');
+  assert.deepStrictEqual(masked.providers.codex, {}, 'Codex exposes no key or endpoint fields');
   assert.strictEqual(masked.providers.openai.apiKeySet, true);
   assert.strictEqual(masked.modelEntries.find(entry => entry.id === 'legacy_role_referee').apiKeySet, true);
   assert.deepStrictEqual(Object.keys(masked.roleAssignments), ['setup', 'interaction', 'continuity', 'referee', 'narration']);
@@ -1116,6 +1118,34 @@ async function testAdminModelRegistryV2() {
   expectValidation(() => validateAdminAiConfigV2({
     ...claudeCodeConfig,
     modelEntries: claudeCodeConfig.modelEntries.map(entry => entry.id === claudeCodeEntry.id
+      ? { ...entry, keySource: 'custom', apiKey: 'must-reject' }
+      : entry)
+  }, { legacyBaseline: legacy }));
+  const codexEntry = {
+    id: 'codex_default', label: 'Codex default', provider: 'codex', model: 'default',
+    keySource: 'provider', apiKey: '', legacyDefault: false
+  };
+  const codexConfig = validateAdminAiConfigV2({
+    ...projected,
+    modelEntries: [...projected.modelEntries, codexEntry],
+    roleAssignments: {
+      ...projected.roleAssignments,
+      narration: { primary: codexEntry.id, fallback: '' }
+    }
+  }, { legacyBaseline: legacy });
+  const codexRuntime = resolveAgentConfig(mergeAiConfig(codexConfig, {}), 'narration', {});
+  assert.deepStrictEqual(
+    { provider: codexRuntime.provider, model: codexRuntime.model, apiKey: codexRuntime.apiKey },
+    { provider: 'codex', model: 'default', apiKey: undefined },
+    'Codex registry entries resolve through the Council pipeline without an API key'
+  );
+  expectValidation(() => validateAdminAiConfigV2({
+    ...codexConfig,
+    providers: { ...codexConfig.providers, codex: { apiKey: 'must-reject' } }
+  }, { legacyBaseline: legacy }));
+  expectValidation(() => validateAdminAiConfigV2({
+    ...codexConfig,
+    modelEntries: codexConfig.modelEntries.map(entry => entry.id === codexEntry.id
       ? { ...entry, keySource: 'custom', apiKey: 'must-reject' }
       : entry)
   }, { legacyBaseline: legacy }));
@@ -1438,6 +1468,15 @@ async function testAdminModelRegistryUiState() {
     { keySource: codeEntry.keySource, apiKey: codeEntry.apiKey, apiKeySet: codeEntry.apiKeySet },
     { keySource: 'provider', apiKey: '', apiKeySet: false },
     'Claude Code rows cannot retain custom-key state'
+  );
+  state = updateModelEntry(state, 'override', {
+    provider: 'codex', keySource: 'custom', apiKey: 'must-not-survive', apiKeySet: true
+  });
+  const codexRow = state.modelEntries.find(entry => entry.id === 'override');
+  assert.deepStrictEqual(
+    { keySource: codexRow.keySource, apiKey: codexRow.apiKey, apiKeySet: codexRow.apiKeySet },
+    { keySource: 'provider', apiKey: '', apiKeySet: false },
+    'Codex rows cannot retain custom-key state'
   );
 
   state = updateModelEntry(state, 'model_new', { label: '' });
@@ -2050,6 +2089,18 @@ async function testModelCatalogs() {
       email: 'PRIVATE_ROUTE_EMAIL',
       raw: privateMarker
     });
+    const codexStatusCalls = [];
+    app.locals.codexStatusImpl = async options => {
+      codexStatusCalls.push(options);
+      return {
+        installed: true,
+        signedIn: true,
+        authMethod: 'chatgpt',
+        version: '0.174.0',
+        toolChecks: [{ requestedModel: 'default', model: 'gpt-6.2-sol', passed: true, configHash: privateMarker }],
+        home: `/${privateMarker}`
+      };
+    };
 
     server = await new Promise(resolve => {
       const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
@@ -2179,6 +2230,27 @@ async function testModelCatalogs() {
     assert.deepStrictEqual(result.json, codeCatalog);
     assert.strictEqual(routeFetches.length, beforeCodeStatus, 'Claude Code refresh performs no model/network call');
     assert.strictEqual(JSON.stringify(result.json).includes('PRIVATE_'), false);
+    result = await request({ provider: 'codex', apiKey: privateMarker, baseUrl: `https://${privateMarker}.invalid` });
+    assert.strictEqual(result.status, 200);
+    assert.deepStrictEqual(result.json, {
+      models: [],
+      manualEntry: true,
+      status: {
+        installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
+        toolChecks: [{ requestedModel: 'default', model: 'gpt-6.2-sol', passed: true }]
+      }
+    }, 'The Codex status row carries only safe fields');
+    assert.strictEqual(codexStatusCalls.length, 1);
+    assert.strictEqual(JSON.stringify(codexStatusCalls[0]).includes(privateMarker), false,
+      'No request key or endpoint reaches the Codex status check');
+    assert.strictEqual(routeFetches.length, beforeCodeStatus, 'Codex refresh performs no model/network call');
+    const { resolveModelCatalogRequest } = await import('./server.js');
+    assert.deepStrictEqual(resolveModelCatalogRequest(
+      { provider: 'codex', apiKey: privateMarker, baseUrl: `https://${privateMarker}.invalid`, ollamaUrl: `http://${privateMarker}:1` },
+      await loadAdminAiConfig(),
+      { OPENAI_API_KEY: privateMarker, OLLAMA_URL: `http://${privateMarker}:2` }
+    ), { provider: 'codex', apiKey: '', baseUrl: '', ollamaUrl: '' },
+    'A Codex status refresh resolves to no key or endpoint, whatever the request or environment holds');
 
     process.env.NODE_ENV = 'production';
     delete process.env.CUSTOM_ENDPOINT_URL;
@@ -2208,6 +2280,7 @@ async function testModelCatalogs() {
   } finally {
     delete app.locals.modelCatalogFetch;
     delete app.locals.claudeCodeStatusImpl;
+    delete app.locals.codexStatusImpl;
     if (server) await new Promise(resolve => server.close(resolve));
     if (previousStored) await writeStored(previousStored);
     else await db.run(`DELETE FROM server_settings WHERE key = 'ai_config'`);
@@ -7586,6 +7659,7 @@ async function runAll() {
     await testAdminModelRegistryV2();
     await testAdminModelRegistryUiState();
     await testClaudeCodeProvider();
+    await runCodexProviderTests({ AIClient, isTransientAiError });
     await testFallbackTiering();
     await testProviderEndpointPin();
     await testTaskQueueSerialization();

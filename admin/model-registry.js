@@ -5,7 +5,8 @@ export const REGISTRY_PROVIDERS = Object.freeze([
   { id: 'grok', label: 'xAI Grok', key: true, catalog: true },
   { id: 'custom', label: 'Custom OpenAI-compatible', key: true, endpoint: 'baseUrl', catalog: true },
   { id: 'ollama', label: 'Ollama', key: false, endpoint: 'ollamaUrl', catalog: true },
-  { id: 'claude-code', label: 'Claude Code', key: false, catalog: false, status: true }
+  { id: 'claude-code', label: 'Claude Code', key: false, catalog: false, status: true },
+  { id: 'codex', label: 'Codex', key: false, catalog: false, status: true }
 ]);
 
 export const COUNCIL_ROLES = Object.freeze([
@@ -136,7 +137,7 @@ export function updateModelEntry(state, id, patch) {
   Object.assign(entry, patch);
 
   if (!PROVIDER_IDS.has(entry.provider)) entry.provider = '';
-  if (entry.provider === 'claude-code') {
+  if (entry.provider === 'claude-code' || entry.provider === 'codex') {
     entry.keySource = 'provider';
     entry.apiKey = '';
     entry.apiKeySet = false;

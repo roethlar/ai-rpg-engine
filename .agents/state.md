@@ -17,8 +17,13 @@ to `docs/history/state-archive.md`.
   committed here and not pushed (the plan's Implementation record has the evidence); phase 2 pushes to the owner's private Gitea copy (never the public mirror) and deploys. A5 (Codex) was blocked on the live Codex turns its evidence gates C1 and C2
   need (2026-09-08 decision); the owner approved them later on 2026-12-12 ("yes", up to ten
   turns) and named the reviewers ("yes" to Fable and Codex reviewing the app's changes; the
-  2026-07-26 opt-in). Next: A5 (gates, then code), then code review of A0, A1, A2 and A5
-  (Fable, then Codex), then phase 2. The 2026-12-12 decision records the key-rights auth workstream as
+  2026-07-26 opt-in). A5 is built: its gates C1 and C2 (3 of the 10 live turns; the tool
+  override and the read-only sandbox combine) and the Codex provider, committed here and not
+  pushed (the plan's Implementation record has the evidence). Fable's review of A0–A2
+  (pinned to `9b11bf8`) came back acceptable with changes, three findings, handled after A5
+  (the plan's Review section). Next: Fable's review of A5, then Codex's of A0, A1, A2 and A5
+  (the owner's order), then phase 2.
+  The 2026-12-12 decision records the key-rights auth workstream as
   next. The host side lives in the owner's private host-configuration repository, never here
   (public mirror). Hosting does not make the game shipped or validated. Open item, not hosting
   work: the Docker image can carry a configured checkout's `.env` and local data (that plan's

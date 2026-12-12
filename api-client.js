@@ -3,9 +3,20 @@ import dns from 'dns';
 import { promisify } from 'util';
 import dotenv from 'dotenv';
 import { callClaudeCode } from './claude-code-provider.js';
+import { callCodex } from './codex-provider.js';
 dotenv.config();
 
 const dnsLookup = promisify(dns.lookup);
+
+/**
+ * Providers that run on a CLI's own subscription sign-in: no API key, no
+ * endpoint, and a reserved `default` model meaning the CLI's own choice.
+ */
+export const SUBSCRIPTION_PROVIDERS = Object.freeze(['claude-code', 'codex']);
+
+export function isSubscriptionProvider(provider) {
+  return SUBSCRIPTION_PROVIDERS.includes(provider);
+}
 
 /**
  * Checks if a given IP address is private, loopback, or link-local.
@@ -226,8 +237,8 @@ function normalizeFallbackConfig(config = {}) {
     if (!fallback?.provider) return null;
     return {
       provider: fallback.provider,
-      model: fallback.model || (fallback.provider === 'claude-code' ? 'default' : undefined),
-      apiKey: fallback.provider === 'claude-code' ? undefined : (fallback.apiKey || undefined),
+      model: fallback.model || (isSubscriptionProvider(fallback.provider) ? 'default' : undefined),
+      apiKey: isSubscriptionProvider(fallback.provider) ? undefined : (fallback.apiKey || undefined),
       baseUrl: fallback.baseUrl || undefined,
       ollamaUrl: fallback.ollamaUrl || undefined
     };
@@ -238,8 +249,8 @@ function normalizeFallbackConfig(config = {}) {
   return {
     provider,
     model: config.fallback?.model || process.env.FALLBACK_AI_MODEL
-      || (provider === 'claude-code' ? 'default' : undefined),
-    apiKey: provider === 'claude-code'
+      || (isSubscriptionProvider(provider) ? 'default' : undefined),
+    apiKey: isSubscriptionProvider(provider)
       ? undefined
       : (config.fallback?.apiKey || process.env.FALLBACK_API_KEY || undefined),
     baseUrl: config.fallback?.baseUrl || undefined,
@@ -265,7 +276,7 @@ function providerConnection(council, provider) {
 
 function descriptorStoredKey(descriptor, council, provider) {
   if (!descriptor) return undefined;
-  if (provider === 'claude-code') return undefined;
+  if (isSubscriptionProvider(provider)) return undefined;
   if (descriptor.keySource === 'custom') return descriptor.customApiKey || undefined;
   return providerConnection(council, provider).apiKey || undefined;
 }
@@ -306,7 +317,7 @@ function resolveCouncilFallback(apiConfig, role, env) {
     return {
       provider,
       model: env.FALLBACK_AI_MODEL || undefined,
-      apiKey: provider === 'claude-code' ? undefined : (env.FALLBACK_API_KEY || undefined),
+      apiKey: isSubscriptionProvider(provider) ? undefined : (env.FALLBACK_API_KEY || undefined),
       baseUrl: undefined,
       ollamaUrl: undefined
     };
@@ -327,7 +338,7 @@ function resolveCouncilFallback(apiConfig, role, env) {
   return {
     provider,
     model: descriptor.model || env.FALLBACK_AI_MODEL || undefined,
-    apiKey: provider === 'claude-code'
+    apiKey: isSubscriptionProvider(provider)
       ? undefined
       : (descriptor.customApiKey || env.FALLBACK_API_KEY || undefined),
     ...descriptorEndpoints(council, provider, env)
@@ -384,7 +395,7 @@ export function resolveAgentConfig(apiConfig = {}, role, env = process.env) {
     return {
       provider,
       model,
-      apiKey: provider === 'claude-code' ? undefined : apiKey,
+      apiKey: isSubscriptionProvider(provider) ? undefined : apiKey,
       ...descriptorEndpoints(council, provider, env, prefix),
       fallback: resolveCouncilFallback(apiConfig, role, env),
       fallbackResolved: true
@@ -401,7 +412,7 @@ export function resolveAgentConfig(apiConfig = {}, role, env = process.env) {
   return {
     provider,
     model: adminRole.model || env[`${prefix}_AI_MODEL`] || (inherit ? apiConfig.model : undefined),
-    apiKey: provider === 'claude-code'
+    apiKey: isSubscriptionProvider(provider)
       ? undefined
       : (adminRole.apiKey || env[`${prefix}_API_KEY`] || (inherit ? apiConfig.apiKey : undefined)),
     baseUrl: env[`${prefix}_CUSTOM_ENDPOINT_URL`] || (inherit ? apiConfig.baseUrl : undefined),
@@ -423,9 +434,14 @@ export class AIClient {
     if (this.provider === 'claude-code' && config.apiKey) {
       throw new Error('Claude Code uses its logged-in subscription and does not accept API keys.');
     }
-    this.apiKey = this.provider === 'claude-code' ? null : (config.apiKey || this.getEnvKey(this.provider));
+    if (this.provider === 'codex' && config.apiKey) {
+      throw new Error('Codex uses its signed-in ChatGPT subscription and does not accept API keys.');
+    }
+    this.apiKey = isSubscriptionProvider(this.provider) ? null : (config.apiKey || this.getEnvKey(this.provider));
     this.claudeCodeRunner = config.claudeCodeRunner;
     this.claudeCodeEnv = config.claudeCodeEnv;
+    this.codexRunner = config.codexRunner;
+    this.codexEnv = config.codexEnv;
     
     const { baseUrl: rawBaseUrl, ollamaUrl: rawOllamaUrl } = resolveAiEndpointPolicy({
       requestBaseUrl: config.baseUrl,
@@ -463,6 +479,7 @@ export class AIClient {
           this.model = 'llama3';
           break;
         case 'claude-code':
+        case 'codex':
           this.model = 'default';
           break;
         default:
@@ -478,6 +495,7 @@ export class AIClient {
       case 'claude': return process.env.ANTHROPIC_API_KEY;
       case 'grok': return process.env.XAI_API_KEY || process.env.GROK_API_KEY;
       case 'claude-code': return null;
+      case 'codex': return null;
       default: return null;
     }
   }
@@ -507,7 +525,9 @@ export class AIClient {
           baseUrl: this.fallback.baseUrl,
           ollamaUrl: this.fallback.ollamaUrl,
           claudeCodeRunner: this.claudeCodeRunner,
-          claudeCodeEnv: this.claudeCodeEnv
+          claudeCodeEnv: this.claudeCodeEnv,
+          codexRunner: this.codexRunner,
+          codexEnv: this.codexEnv
         });
         return backupClient.dispatchPrompt(args);
       }
@@ -536,6 +556,8 @@ export class AIClient {
       return this.callCustomOpenAI(systemInstruction, prompt, jsonMode);
     } else if (this.provider === 'claude-code') {
       return this.callClaudeCode(systemInstruction, prompt);
+    } else if (this.provider === 'codex') {
+      return this.callCodex(systemInstruction, prompt);
     } else {
       throw new Error(`Unsupported AI provider: ${this.provider}`);
     }
@@ -548,6 +570,16 @@ export class AIClient {
       model: this.model,
       env: this.claudeCodeEnv || process.env,
       runner: this.claudeCodeRunner
+    });
+  }
+
+  async callCodex(system, prompt) {
+    return callCodex({
+      systemInstruction: system,
+      prompt,
+      model: this.model,
+      env: this.codexEnv || process.env,
+      runner: this.codexRunner
     });
   }
 

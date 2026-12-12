@@ -747,6 +747,88 @@ content (the all-models sweep above ran with it).
    and `--disable` overrides.
 6. The service account's `CODEX_HOME` should hold no `AGENTS.md` (README).
 
+### A5 built (2026-12-12)
+
+Gates first (`1deaff8`), then one code commit with these records. New
+`codex-provider.js`; provider id `codex` in `AI_PROVIDERS`, the admin registry
+and provider table, `AIClient` (routing, the reserved `default` model, no API
+key, fallback key stripping through one shared `SUBSCRIPTION_PROVIDERS` set),
+`server-config.js` validation and masking, the catalog/status route;
+`test-codex-provider.mjs` with the recorded streams in
+`test-fixtures/codex-streams/` (C1's captures, thread ids and the stub port
+replaced); Codex checks beside Claude Code's in `test.js`; README.
+
+- **Verification.** `node test.js` passes (the plan's environment-free form).
+  A real-CLI integration check of the module itself, no model involved: its
+  process-group runner and tool check, signed in, passed for `default`
+  (resolved to `gpt-6.2-sol`) and `gpt-6.2-astra` with one configuration
+  hash, and the same endpoint read the full tool list when the catalog rewrite
+  and switches were left out. Not run: `npm run test:browser`. This Playwright
+  wants Chromium build 1228 and the host has 1223; downloading it would be an
+  install. The repo guidance requires that suite only for theme files, which
+  A5 does not touch. `test-browser.mjs` is updated for the eighth provider row
+  and the Codex row's status text, and that change is untested.
+- **Shown to bite, each restored and compared byte for byte** (the Codex module's
+  tests alone, or the full suite for code `test.js` covers): (1) the child env
+  copies the server's; (2) `--ignore-user-config` dropped; (3) `--strict-config`
+  dropped; (4) `--disable apps`, (5) `--disable view_image`, (6) the
+  request-user-input switch dropped, each failing the tool check, so the
+  provider refuses; (7) the catalog rewrite keeping code mode; (8) the
+  developer instruction not TOML-encoded; (9) the encoder leaving quotes; (10) a
+  failed check ignored; (11) the check key ignoring the model; (12) the hash and
+  catalog key ignoring the CLI version; (13) the hash ignoring the environment;
+  (14) an inconclusive check stored as a result; (15) the inspection ignoring
+  input items that are not messages; (16) the inspection reading only top-level
+  `tools`; (17) the sign-in check skipped; (18) any exit-0 login counted as
+  ChatGPT; (19) the first `agent_message` taken (preamble); (20) `error` events
+  ending the turn (a recovered reconnect then fails); (21) a non-zero exit
+  accepted; (22) a missing `turn.completed` accepted; (23) the usage limit not
+  transient; (24) the output cap removed; (25) the timeout killing the child
+  only; (26) no SIGKILL escalation; (27) settling without waiting for the
+  group; (28) helpers left after a normal exit; (29) `E2BIG` reported as not
+  installed; (30) the status row passing raw tool-check records; (31) the status
+  row accepting any sign-in method; (32) Codex missing from the subscription
+  set (a fallback keeps key material); (33) `AIClient` accepting a Codex API
+  key; (34) a Codex connection storing a key; (35) a Codex model entry using a
+  custom key; (36) the admin row keeping a Codex custom key; (37) the catalog
+  route forwarding request keys and endpoints for Codex (caught only after a
+  test of `resolveModelCatalogRequest` was added: `listModels` never forwards
+  them, so the route test alone could not see it); (38) `AIClient` not
+  dispatching `codex`; (39) the generation ignoring the model the check
+  resolved; (40) sign-in read without the run's configuration; (41) the timeout
+  not transient (no retry).
+- **Choices where the plan was silent.**
+  - The tool-check results live in the server process's memory, keyed by the
+    configuration hash and the requested model. A restart, a new CLI version,
+    executable, environment, argv or catalog, or another model, re-runs the
+    check before the next turn. The check costs no model turn and takes one
+    to two seconds.
+  - A failed check is stored, since it fails again for the same inputs. One
+    that cannot read a request is not stored, and the turn is refused either
+    way. Both refusals are non-transient, like Claude Code's sign-in refusal,
+    so they do not fall back.
+  - The catalog is read once per installation (executable, environment,
+    version) for the process's life.
+  - The admin row reports stored checks and runs none.
+  - Transient classes follow the recorded texts. The usage-limit,
+    credit-exhausted, spend-cap and quota texts are 429-class, and the
+    server-side texts (500, capacity, 408 and 5xx statuses, a dropped stream,
+    a failed connection, a request timeout) are 503-class. Both are retried
+    once, then fall back, per the 2026-07-03 decision. A content-filter stop
+    and every other failure are not transient.
+  - Process groups are POSIX: on Windows the runner kills the child alone, and
+    the group tests skip there with a note.
+  - After a normal exit the group is sent SIGKILL, so helpers the CLI left
+    behind end with the call.
+  - A group still alive two seconds after SIGKILL is a non-transient error,
+    so no retry overlaps it.
+  - `E2BIG` (an instruction over the kernel's 128 KiB argument limit) has its
+    own error instead of "not installed".
+  - Models are typed by hand, as for Claude Code. `codex debug models` could
+    list them, but that was not built.
+  - The test fake reproduces C2's recorded tool rules, so removing any switch
+    or the rewrite fails the check in tests too.
+
 ## Review
 
 Dispatched on the orchestrating session's instruction for this work, which

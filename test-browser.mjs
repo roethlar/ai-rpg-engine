@@ -563,7 +563,7 @@ async function runAdminRegistryGuard(page, origin, settingsResponseReads, settin
   await page.goto(origin + '/admin');
   await page.locator('body.show-panel').waitFor();
 
-  browserAssert(await page.locator('[data-provider-row]').count() === 7, 'all seven providers are visible');
+  browserAssert(await page.locator('[data-provider-row]').count() === 8, 'all eight providers are visible');
   browserAssert(await page.locator('[data-role-row]').count() === 5, 'exactly five Council roles are visible');
   const mainWidth = await page.locator('main').evaluate(node => node.getBoundingClientRect().width);
   browserAssert(mainWidth > 900 && mainWidth <= 1080, 'desktop admin column is compact and table-sized');
@@ -572,6 +572,11 @@ async function runAdminRegistryGuard(page, origin, settingsResponseReads, settin
   browserAssert(await codeProvider.locator('input').count() === 0, 'Claude Code provider has no key or endpoint input');
   await codeProvider.locator('[data-refresh-provider="claude-code"]').click();
   await codeProvider.locator('[data-catalog-state="claude-code"]').filter({ hasText: 'Logged in' }).waitFor();
+  const codexProvider = page.locator('[data-provider-row="codex"]');
+  browserAssert(await codexProvider.locator('input').count() === 0, 'Codex provider has no key or endpoint input');
+  await codexProvider.locator('[data-refresh-provider="codex"]').click();
+  await codexProvider.locator('[data-catalog-state="codex"]')
+    .filter({ hasText: 'Signed in with ChatGPT · v0.174.0 · tool check passed: gpt-6.2-sol' }).waitFor();
 
   await page.locator('#provider-openai-key').fill(sharedSecret);
   await page.locator('[data-refresh-provider="openai"]').click();
@@ -2737,6 +2742,22 @@ async function main() {
             status: 502,
             contentType: 'application/json',
             body: JSON.stringify({ error: 'OpenAI catalog offline; manual entry remains available.' })
+          });
+        }
+        if (body.provider === 'codex') {
+          return route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({
+              models: [],
+              manualEntry: true,
+              status: {
+                installed: true,
+                signedIn: true,
+                authMethod: 'chatgpt',
+                version: '0.174.0',
+                toolChecks: [{ requestedModel: 'default', model: 'gpt-6.2-sol', passed: true }]
+              }
+            })
           });
         }
         if (body.provider === 'claude-code') {
