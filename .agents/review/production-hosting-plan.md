@@ -7,13 +7,17 @@ their wording) and then said "go" the same day (relayed by the orchestrating
 session) to this scope: slices A0, A1, A2 and A5 built here and pushed to the
 owner's private Gitea copy that the deployment installs from (never to the
 public mirror); the host's scripts written with tests in the host repository
-and reviewed as code; and the install, by an agent without root. Not
-approved: the up-to-ten live Codex turns of A5's evidence gates C1 and C2
-(the 2026-09-08 decision requires the owner's approval of any agent-run live
-model call), so A5 is blocked: its gates must be recorded before its code,
-and no A5 code is written until the owner approves those turns. Work runs in
-two phases: phase 1 builds A0, A1 and A2 (committed here, not pushed), then
-the orchestrating session dispatches code review; phase 2 pushes to the Gitea
+and reviewed as code; and the install, by an agent without root. The up-to-ten live Codex turns of A5's
+evidence gates C1 and C2 were at first not approved (the 2026-09-08
+decision requires the owner's approval of any agent-run live model call).
+Asked later on 2026-12-12 "may an agent run up to ten live Codex turns?",
+the owner answered "yes" (relayed by the orchestrating session), so A5 is
+unblocked: its gates are recorded before its code. In the same answer the
+owner named this work's reviewers (the 2026-07-26 opt-in decision): asked
+"should Fable and Codex review the app's changes?", "yes": Fable first,
+then Codex (gpt-6.2-astra, xhigh), by `codereview`, over A0, A1, A2 and A5. Work runs in
+two phases: phase 1 builds A0, A1, A2 and A5 (committed here, not pushed),
+then the orchestrating session dispatches code review; phase 2 pushes to the Gitea
 copy and deploys. Reviewed in eleven Codex passes without consensus (the last
 revision unreviewed); the record and its provenance are at the end.
 

@@ -13,12 +13,12 @@ to `docs/history/state-archive.md`.
   decisions H1–H6 (ruled 2026-12-12: both secrets stay on the server; Codex is phase 1; no agent
   live check; the open items do not block hosting; Codex gives plain replies, in its read-only
   sandbox where plausible; the one other test player's turns may use the owner's
-  subscriptions) and the owner's go of 2026-12-12 with its scope (its Status). Phase 1 is
-  built: A0, A1 and A2 are committed here and not pushed (the plan's Implementation record has
-  the evidence); next is the code review the orchestrating session dispatches, then phase 2
-  pushes to the owner's private Gitea copy (never the public mirror) and deploys. A5 (Codex) is blocked: the
-  live Codex turns its evidence gates C1 and C2 need were not approved (2026-09-08 decision), so
-  no A5 code until they are. The 2026-12-12 decision records the key-rights auth workstream as
+  subscriptions) and the owner's go of 2026-12-12 with its scope (its Status). A0, A1 and A2 are built,
+  committed here and not pushed (the plan's Implementation record has the evidence); phase 2 pushes to the owner's private Gitea copy (never the public mirror) and deploys. A5 (Codex) was blocked on the live Codex turns its evidence gates C1 and C2
+  need (2026-09-08 decision); the owner approved them later on 2026-12-12 ("yes", up to ten
+  turns) and named the reviewers ("yes" to Fable and Codex reviewing the app's changes; the
+  2026-07-26 opt-in). Next: A5 (gates, then code), then code review of A0, A1, A2 and A5
+  (Fable, then Codex), then phase 2. The 2026-12-12 decision records the key-rights auth workstream as
   next. The host side lives in the owner's private host-configuration repository, never here
   (public mirror). Hosting does not make the game shipped or validated. Open item, not hosting
   work: the Docker image can carry a configured checkout's `.env` and local data (that plan's
