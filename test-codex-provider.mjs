@@ -133,7 +133,19 @@ function fakeCli(overrides = {}) {
     state.calls.push(call);
     const args = spec.args;
     if (args[0] === '--version') return { exitCode: 0, stdout: `codex-cli ${state.version}\n`, stderr: '' };
-    if (args[0] === 'login') return state.login;
+    // hst-12 (recorded with a lower layer): under a login policy, status
+    // reports a mismatching login as absent, and exec logs it out (deletes it).
+    const policy = argValue(args, 'forced_login_method') ? JSON.parse(argValue(args, 'forced_login_method'))
+      : state.hiddenForcedMethod;
+    if (args[0] === 'login') {
+      return state.storedLogin && policy && policy !== state.storedLogin
+        ? { exitCode: 1, stdout: '', stderr: 'Not logged in\n' }
+        : state.login;
+    }
+    if (args[0] === 'exec' && state.storedLogin && policy && policy !== state.storedLogin) {
+      if (state.authFile) fs.rmSync(state.authFile, { force: true });
+      return { exitCode: 1, stdout: '', stderr: 'ChatGPT login is required, but an API key is currently being used. Logging out.\n' };
+    }
     if (args[0] === 'debug') return { exitCode: 0, stdout: state.catalog, stderr: '' };
     if (args[0] !== 'exec') throw new Error(`unexpected fake codex call ${args[0]}`);
     call.catalog = JSON.parse(fs.readFileSync(JSON.parse(argValue(args, 'model_catalog_json')), 'utf8'));
@@ -196,7 +208,8 @@ function expectedExecArgs(cwd, model) {
     '-c', 'web_search="disabled"',
     '-c', 'skills.include_instructions=false',
     '-c', 'skills.bundled.enabled=false',
-    '-c', 'cli_auth_credentials_store="file"'
+    '-c', 'cli_auth_credentials_store="file"',
+    '-c', 'forced_login_method="chatgpt"'
   ];
 }
 
@@ -648,6 +661,66 @@ async function testProviderPins(m) {
   }
 }
 
+// hst-12: no run may start under a login policy that would log the account
+// out. The policy is pinned to ChatGPT on every command, status under that pin
+// must pass first, and a system policy the pin would override refuses.
+async function testLoginPolicy(m) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-policy-'));
+  try {
+    const authFile = path.join(dir, 'auth.json');
+    const systemFile = path.join(dir, 'config.toml');
+    const requirementsFile = path.join(dir, 'requirements.toml');
+    const options = { systemConfigFiles: [systemFile, requirementsFile] };
+    const survives = () => fs.existsSync(authFile);
+    const reset = () => {
+      fs.writeFileSync(authFile, '{"synthetic":true}');
+      fs.rmSync(systemFile, { force: true });
+      fs.rmSync(requirementsFile, { force: true });
+      m.resetCodexToolChecks();
+    };
+
+    reset();
+    const hidden = fakeCli({ storedLogin: 'chatgpt', hiddenForcedMethod: 'api', authFile });
+    assert.strictEqual(await m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: hidden.runner, ...options }), 'HERON-C1',
+      'A lower layer forcing another login method is overridden by the pin');
+    assert.strictEqual(survives(), true, 'and the stored ChatGPT login survives every run');
+
+    reset();
+    const apiKey = fakeCli({ storedLogin: 'api', authFile });
+    await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: apiKey.runner, ...options }),
+      error => error.code === 'SUBSCRIPTION_AUTH_REQUIRED');
+    assert.deepStrictEqual(apiKey.calls.map(call => call.args[0]), ['--version', 'login'],
+      'A login the pinned policy does not accept is refused before any exec could log it out');
+    assert.strictEqual(survives(), true);
+
+    const refusedPolicy = error => error.code === 'SYSTEM_POLICY_CONFLICT' && !error.transient;
+    for (const [file, text, key] of [
+      [systemFile, 'forced_login_method = "api"\n', 'config.toml: forced_login_method'],
+      [systemFile, 'forced_chatgpt_workspace_id = "PRIVATE"\n', 'config.toml: forced_chatgpt_workspace_id'],
+      [requirementsFile, 'allowed_login_methods = ["api"]\n', 'requirements.toml: allowed_login_methods'],
+      [requirementsFile, 'forced_login_method = "chatgpt"\n', 'requirements.toml: forced_login_method'],
+      [requirementsFile, 'cli_auth_credentials_store = "keyring"\n', 'requirements.toml: cli_auth_credentials_store']
+    ]) {
+      reset();
+      fs.writeFileSync(file, text);
+      const cli = fakeCli({ storedLogin: 'chatgpt', authFile });
+      await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: cli.runner, ...options }),
+        error => refusedPolicy(error) && error.message.includes(key), `${key} refuses before any run`);
+      assert.strictEqual(cli.calls.length, 0);
+      assert.strictEqual(survives(), true);
+    }
+
+    reset();
+    fs.writeFileSync(systemFile, 'forced_login_method = "chatgpt"\n');
+    assert.strictEqual(await m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: fakeCli({ storedLogin: 'chatgpt', authFile }).runner, ...options }),
+      'HERON-C1', 'A system policy matching the pin is no conflict');
+    assert.strictEqual(survives(), true);
+  } finally {
+    m.resetCodexToolChecks();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 async function testSignInAndFailures(m) {
   const refusedSignIn = error => error.code === 'SUBSCRIPTION_AUTH_REQUIRED' && !error.transient
     && !error.message.includes('sk-synth') && !error.message.includes('PRIVATE');
@@ -702,7 +775,8 @@ async function testSignInAndFailures(m) {
   for (const call of pinned.calls.filter(c => c.args[0] !== '--version')) {
     assert.strictEqual(argValue(call.args, 'cli_auth_credentials_store'), '"file"',
       `${call.args[0]} reads the pinned credential store`);
-    assert.strictEqual(argValue(call.args, 'forced_login_method'), undefined, 'forced_login_method (which logs out) is never passed');
+    assert.strictEqual(argValue(call.args, 'forced_login_method'), '"chatgpt"',
+      `${call.args[0]} runs under the pinned ChatGPT login policy (hst-12)`);
   }
   const notInstalled = fakeCli({ version: 'garbled' });
   await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: notInstalled.runner }),
@@ -1235,6 +1309,7 @@ export async function runCodexProviderTests({ AIClient, isTransientAiError }) {
   await testToolCheckGate(m);
   await testSystemConfig(m);
   await testProviderPins(m);
+  await testLoginPolicy(m);
   await testSignInAndFailures(m);
   await testGroupWait(m);
   await testProcessGroup(m);

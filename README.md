@@ -98,7 +98,11 @@ with ChatGPT (`codex login`), then set `AI_PROVIDER=codex` or assign a `codex` m
 The provider reads credentials only from Codex's file store (`auth.json` in the Codex home, the
 default; a sign-in kept in the system keyring is not seen). It checks the sign-in before every call,
 and checks again inside the CLI's run itself, so a run that would authenticate any other way is
-refused. It never passes `forced_login_method`, which logs the account out on a mismatch.
+refused. Codex logs an account out when a run's login does not match its login policy, so the
+provider pins that policy to ChatGPT on every Codex command. A run starts only after `codex login
+status`, under the same pin, has said ChatGPT. The provider also refuses to run while the system's
+Codex configuration sets a policy of its own: a workspace restriction, another login method, or
+requirements constraining logins, workspaces or the credential store.
 Each turn goes to Codex's built-in OpenAI provider at its default address, pinned on the run's
 command line over any configuration. The provider refuses to run while the system's Codex
 configuration (`/etc/codex/`) sets what no pin can override: a `chatgpt_base_url`, or a

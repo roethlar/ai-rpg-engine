@@ -38,9 +38,17 @@ const MANAGED_CLOUD_CONFIG = /^(cloud-config-bundle-cache\.json|managed-config-.
 // requirements' model_provider first; 0.174.0 also applies requirements'
 // providers and ChatGPT base URL), and an explicit ChatGPT base URL cannot be
 // pinned back to the default (hst-11).
+// hst-12: login policies the CLI enforces by logging the account out on a
+// mismatch. A pin would override an administrator's policy, so the provider
+// refuses instead: a workspace restriction, a login method other than ChatGPT,
+// or requirements constraining logins, workspaces or the credential store.
 const SYSTEM_POLICY_KEYS = {
-  config: ['chatgpt_base_url'],
-  requirements: ['model_provider', 'model_providers', 'chatgpt_base_url']
+  config: ['chatgpt_base_url', 'forced_chatgpt_workspace_id'],
+  requirements: [
+    'model_provider', 'model_providers', 'chatgpt_base_url',
+    'forced_login_method', 'forced_chatgpt_workspace_id', 'allowed_login_methods',
+    'allowed_chatgpt_workspaces', 'cli_auth_credentials_store'
+  ]
 };
 const SKILL_SCAN_DEPTH = 4;
 const SKILL_SCAN_ENTRIES = 2_000;
@@ -75,9 +83,13 @@ export const CODEX_CONFIG_SWITCHES = Object.freeze([
   '-c', 'skills.bundled.enabled=false',
   // hst-10: one credential store for status, catalog, check and generation.
   // `login status` reads the account's config.toml and `exec` ignores it, so
-  // unpinned they could read different stores. forced_login_method is not
-  // used: on a mismatch it logs the account out.
-  '-c', 'cli_auth_credentials_store="file"'
+  // unpinned they could read different stores.
+  '-c', 'cli_auth_credentials_store="file"',
+  // hst-12: the effective login policy of every run, known before it starts
+  // (0.165.0 takes it from the merged configuration, where `-c` wins). `exec`
+  // logs the account out when its login does not match the policy, so a run
+  // starts only after `login status` under this same pin said ChatGPT.
+  '-c', 'forced_login_method="chatgpt"'
 ]);
 
 function providerError(message, { status, transient = false, code } = {}) {
@@ -754,6 +766,13 @@ export async function codexSystemPolicyConflicts(systemConfigFiles = SYSTEM_CONF
     const uncommented = text.split('\n').map(line => line.replace(/^\s*#.*$/, '')).join('\n');
     for (const key of SYSTEM_POLICY_KEYS[kind]) {
       if (tomlKeyPattern(key).test(uncommented)) conflicts.push(`${path.basename(file)}: ${key}`);
+    }
+    if (kind === 'config' && tomlKeyPattern('forced_login_method').test(uncommented)) {
+      // Matching the provider's own pin is no conflict; any other value is.
+      const values = [...uncommented.matchAll(/(^|[\s.\[{,])forced_login_method\s*=\s*["']?([A-Za-z]*)/gm)].map(match => match[2]);
+      if (values.length === 0 || values.some(value => value !== 'chatgpt')) {
+        conflicts.push(`${path.basename(file)}: forced_login_method`);
+      }
     }
   }
   return conflicts;

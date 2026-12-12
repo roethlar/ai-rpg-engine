@@ -1369,3 +1369,20 @@ read. One commit per item.
     Names are reported, never values.
   - **Guard proof:** five mutations fail the tests. The hst-7 unreadable-file
     case now refuses rather than checking afresh.
+- **hst-12 (L2, HIGH), admitted, fixed.**
+  - **Shown** with a synthetic API-key login and a lower layer forcing
+    `chatgpt`: `exec` logged the account out and deleted the login. A
+    matching runtime pin kept it, and `login status` under the same layer
+    said "Not logged in" and deleted nothing.
+  - **Source:** at 0.165.0 the policy comes from the merged configuration,
+    and `exec` enforces it before any request.
+  - **Fix:**
+    - `forced_login_method="chatgpt"` is pinned on every command, so each
+      run's policy is known before it starts, and a run starts only after
+      status under that pin said ChatGPT.
+    - A system policy the pin would override refuses before any spawn
+      instead of being overridden: a workspace restriction, another login
+      method, or requirements on logins, workspaces or the store.
+    - This supersedes hst-10's choice not to pass the setting.
+  - **Residual:** a login switched between status and the run's start.
+  - **Guard proof:** four mutations fail the tests.
