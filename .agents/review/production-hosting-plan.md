@@ -1386,3 +1386,12 @@ read. One commit per item.
     - This supersedes hst-10's choice not to pass the setting.
   - **Residual:** a login switched between status and the run's start.
   - **Guard proof:** four mutations fail the tests.
+- **hst-10 (K5 residual), reopened, fixed again.**
+  - **The residual:** the probe-only header check, which a cache hit skipped.
+  - **Fix:** with hst-11 and hst-12 pinned on the generation's own argv
+    (OpenAI's built-in provider and the ChatGPT login policy), the run itself
+    refuses any other login, on a cache hit too, and that refusal is
+    reported as a sign-in error.
+  - **Test:** a login switched right after status said ChatGPT is refused by
+    the generation's own run, with no probe in that call. Two mutations fail
+    it.

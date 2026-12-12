@@ -778,6 +778,28 @@ async function testSignInAndFailures(m) {
     assert.strictEqual(argValue(call.args, 'forced_login_method'), '"chatgpt"',
       `${call.args[0]} runs under the pinned ChatGPT login policy (hst-12)`);
   }
+  // hst-10 (Codex's confirmation): a stored check must not be the only
+  // subscription check. On a cache hit no probe runs, so the generation's own
+  // run enforces the pinned ChatGPT policy: a login that is not ChatGPT at the
+  // run's start (status having just said otherwise) is refused by the run.
+  m.resetCodexToolChecks();
+  const raced = fakeCli({ storedLogin: 'chatgpt' });
+  assert.strictEqual(await m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: raced.runner }), 'HERON-C1');
+  const checksBefore = raced.checks.length;
+  // The login changes right after status said ChatGPT.
+  const racing = async spec => {
+    const result = await raced.runner(spec);
+    if (spec.args[0] === 'login') raced.storedLogin = 'api';
+    return result;
+  };
+  await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: racing }), error =>
+    error.code === 'SUBSCRIPTION_AUTH_REQUIRED' && !error.transient && !error.message.includes('Logging out'),
+  "On a cache hit the generation's own run refuses a login that is not ChatGPT");
+  assert.strictEqual(raced.checks.length, checksBefore, 'no probe ran in that call');
+  const lastGeneration = raced.calls.at(-1);
+  assert.strictEqual(argValue(lastGeneration.args, 'forced_login_method'), '"chatgpt"');
+  assert.strictEqual(argValue(lastGeneration.args, 'model_provider'), '"openai"');
+  m.resetCodexToolChecks();
   const notInstalled = fakeCli({ version: 'garbled' });
   await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: notInstalled.runner }),
     error => error.code === 'EXECUTABLE_UNAVAILABLE');

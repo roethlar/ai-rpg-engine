@@ -3,7 +3,7 @@
 **Severity**: HIGH — the subscription-only rule could be checked against one store and a turn run on
 another: refused despite a valid sign-in, or run on an API-key login after the ChatGPT check passed.
 
-**Status**: Fixed (not re-reviewed)
+**Status**: Reopened by Codex's confirmation (partly closed); fixed again (not re-reviewed)
 
 **Branch**: `master` (one finding per commit)
 
@@ -80,3 +80,20 @@ on the scratch home holding a synthetic API key, refused with `SUBSCRIPTION_AUTH
 Reviewer: codex / gpt-6.2-astra / xhigh / not stated — as in `hst-6`. Codex's finding K5. Its
 approach was adopted (one store explicitly, and subscription authentication enforced in the
 generation context) without `forced_login_method`, whose log-out was found here.
+
+## Reopened (Codex's confirmation over `e6360a1..542376b`)
+
+**Residual:** the header check ran only on the probe. A cache hit skipped it, and the probe was a
+different process with a different provider from the generation's.
+
+**Fix:** the check is now bound to the generation's own run.
+- hst-11 pins the generation's provider to OpenAI's built-in one.
+- hst-12 pins `forced_login_method="chatgpt"` on every command, so the run itself refuses any
+  login that is not ChatGPT, on a cache hit too.
+- That refusal (stderr "ChatGPT login is required …", no events) is now reported as
+  `SUBSCRIPTION_AUTH_REQUIRED`, not as a generic failure.
+
+**Test:** a stored pass, then a login switched to an API key right after status said ChatGPT. The
+generation's own run is refused with no probe in that call, and its argv carries both pins.
+Overriding the pin in the generation's argv, or dropping the mapping, fails it. The keyring-only
+consequence stands.

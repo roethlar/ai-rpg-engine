@@ -1049,6 +1049,11 @@ export async function callCodex({
       systemInstruction,
       skillFiles: skills.paths
     }), String(prompt ?? ''));
+    // hst-10: the run itself enforces the pinned ChatGPT login policy, on a
+    // stored check too; its refusal (stderr, no events) is a sign-in error.
+    if (generated.exitCode !== 0 && !generated.stdout.trim() && /login is required/i.test(generated.stderr)) {
+      throw providerError('Codex is not signed in through a ChatGPT subscription.', { code: 'SUBSCRIPTION_AUTH_REQUIRED' });
+    }
     return parseCodexGeneration(generated.stdout, generated.exitCode);
   } finally {
     try {
