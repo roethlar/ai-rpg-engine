@@ -1107,7 +1107,12 @@ async function testTimeoutRetryEndToEnd(m, { AIClient }) {
     const client = new AIClient({
       provider: 'codex',
       model: 'fake-sol',
-      codexEnv: { PATH: process.env.PATH || '', CODEX_PATH: fake, CODEX_TIMEOUT_MS: '1000', OPENAI_API_KEY: 'must-not-reach' }
+      // A scratch home, as every other test has: without HOME the provider
+      // would inspect the account's real Codex home (hst-24).
+      codexEnv: {
+        HOME: path.join(dir, 'home'), CODEX_HOME: path.join(dir, 'codex-home'), PATH: process.env.PATH || '',
+        CODEX_PATH: fake, CODEX_TIMEOUT_MS: '1000', OPENAI_API_KEY: 'must-not-reach'
+      }
     });
     assert.strictEqual(await client.sendPrompt({ systemInstruction: 'GM', prompt: 'act' }), 'HERON-C1',
       'A timed-out generation is retried once and then succeeds');

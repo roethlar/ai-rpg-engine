@@ -1644,3 +1644,10 @@ the Claude Code provider shares. It found two defects, triaged by the implementi
   its larger allowance. A root whose scan still stops early counts as a
   skill that could not be kept out (shown in `/admin` and the log). Each part
   fails the new test when undone.
+- **hst-24 (LOW; Fable's finding 2), admitted, fixed.** Since `e4c781a`,
+  `testTimeoutRetryEndToEnd`, which had no `HOME`, inspected the real Codex
+  home of whoever runs the suite. Reproduced with a preload that points the
+  account's home at a scratch home holding `.codex/.env`: the suite failed
+  with `CODEX_HOME_DOTENV`. The test now has a scratch `HOME` and
+  `CODEX_HOME`. Under the same preload, the focused suite and `node test.js`
+  pass.

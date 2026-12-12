@@ -13,6 +13,7 @@ accepted residual is one the Claude Code provider shares. Provenance and disposi
 | ID | Severity | Impact (one line) | Status | Branch | Reviewer |
 |---|---|---|---|---|---|
 | hst-23 | MEDIUM | A large tree that is not hidden could stop the skill scan, silently, before a skill the CLI loads | `[~]` fixed; not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
+| hst-24 | LOW | Since the hst-8 fix, one test inspected the real Codex home of whoever runs the suite | `[~]` fixed; not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
 
 ## Codereview — Codex's second confirmation of the provider fixes (2026-12-12)
 
