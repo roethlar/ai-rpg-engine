@@ -20,6 +20,29 @@ Supersedes:
 <Optional prior decision, doc, or rule.>
 -->
 
+### 2026-12-12 - Hosting keeps both secrets; key-rights auth is next; Codex is a phase-1 backend
+
+Status: Active (planning direction; no code approved)
+
+Decision:
+For production hosting, `ACCESS_SECRET` and `ADMIN_SECRET` stay and are set on the server; no
+open-access mode is built. After hosting, the next workstream is an auth system with key rights,
+in which everyone may use their own key if that can be done safely and securely; whether "their
+own key" means a personal access key or a personal AI-provider key is an open question for that
+plan (the latter would revise the 2026-06-11 server-owned AI configuration decision). A Codex
+subscription backend, beside Claude Code, is part of phase 1. `.agents/review/production-hosting-plan.md`
+(H1, H3, A5) owns the details.
+
+Reason:
+Owner, 2026-12-12, answering the hosting plan's decisions (relayed by the orchestrating session):
+**"no, those will need to live on the server. next step is to implement an auth system with key
+rights. everyone should have the option to use their own key, if we can do that in a safe and
+secure way."** and **"yes codex backend is phase 1."**
+
+Supersedes:
+Nothing; the 2026-06-11 and 2026-07-03 decisions stand until the auth plan resolves the open
+question.
+
 ### 2026-07-27 - Rules Chapter 2 effect catalog is signed off
 
 Status: Active

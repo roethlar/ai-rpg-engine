@@ -1,11 +1,11 @@
 # Production hosting readiness (app side)
 
-**Status (2026-12-11).** Drafted on the owner's request to run this app as a
+**Status (2026-12-12).** Drafted on the owner's request to run this app as a
 supervised, always-on service on one of the owner's own servers and list it in
-the owner's home portal. Planning only: no code in this plan is approved.
-Awaiting the owner's rulings H1–H4 below and an explicit go. Revised after
-Codex's openreview (acceptable with changes, all adopted); the review record
-and its provenance are at the end.
+the owner's home portal. Planning only: no code in this plan is approved. The
+owner ruled H1, H3 and H4 on 2026-12-12 (below, with their wording); H2 and
+the new H5 are pending; then the owner's go. Revised after ten Codex review
+passes; the record and its provenance are at the end.
 
 **Where the host side lives.** Choosing the server, its account, service unit,
 data location, backups, upgrade scripts, root steps and the portal entry is
@@ -28,12 +28,14 @@ the documentation an operator follows.
 - A2: README hosting guidance, and a correction of the stale Ollama section.
 - A3: withdrawn from this plan (see "Docker, recorded for a separate
   plan" below).
-- A4: only if H1 is ruled "open": an explicit open-access production mode,
-  for native installations only.
+- A4: withdrawn by the owner's H1 ruling (no open-access mode).
+- A5: a Codex subscription provider, beside the Claude Code one (H3 ruled:
+  phase 1).
 
 Non-goals: gameplay, rules, UI or provider behaviour; the pending gameplay
 verification run and the open playtests (they gate game quality, not hosting:
-see H2); a Codex provider (H3); remote-player connectivity, which the
+see H2); the auth system with key rights the owner named as the next step
+(H1 ruling; a separate plan); remote-player connectivity, which the
 2026-07-09 decision keeps with the owner; the Docker packaging defects
 recorded below. This plan assumes the recommended native install (the host
 plan's Docker-or-native decision); if the owner chooses Docker there, the
@@ -42,22 +44,32 @@ into scope before any deployment. Hosting does not change the maturity
 statements in `.agents/repo-guidance.md` and `.agents/state.md`:
 there is still no shipped or player-validated game.
 
-## Owner decisions (pending; ask one at a time)
+## Owner decisions
 
-- **H1 — Access in production.** Context: with `NODE_ENV=production` the
-  server refuses to start without `ACCESS_SECRET` (`server.js`
-  `startServer`), and `/admin` answers 403 without `ADMIN_SECRET`
-  (`authenticateAdmin`). The host token is pasted once per browser into
-  Settings → Server Access Token (kept in `localStorage` under
-  `aetheria_settings`); the admin password
-  is asked once per browser session (`sessionStorage`). Options: (a) keep
-  both secrets — no code change; seat isolation for a future remote player
-  keeps working; (b) open access on the owner's private network — A4 adds an
-  explicit `ACCESS_MODE=open` production mode with no token and no admin
-  password, for native installations (Compose keeps requiring
-  `ACCESS_SECRET`); anyone who can reach the server is the host and the
-  admin, a seat player who omits their seat token is the host, and both
-  secrets must be set before anyone else plays. Recommendation: (a).
+Ruled by the owner on 2026-12-12 (relayed by the orchestrating session; the
+owner's words in quotes):
+
+- **H1 — Access in production: ruled (a), secrets on the server.** Asked
+  whether to keep the host token and admin password or open the game on the
+  LAN, the owner answered: "no, those will need to live on the server. next
+  step is to implement an auth system with key rights. everyone should have
+  the option to use their own key, if we can do that in a safe and secure
+  way." Recorded reading: `ACCESS_SECRET` and `ADMIN_SECRET` stay, set on
+  the server (no open-access mode; A4 withdrawn). The auth system with key
+  rights is the next workstream after hosting, in its own plan. Open
+  question for that plan, not assumed here: whether "their own key" means
+  each person's own access key (the 2026-09-05 player-key direction) or
+  their own AI-provider key (which would revise the 2026-06-11 decision
+  that players never supply provider keys).
+- **H3 — Codex as a provider: ruled "yes codex backend is phase 1".** Slice
+  A5; its tool-access question is H5 below.
+- **H4 — A live check by an agent after deployment: ruled "I don't care".**
+  The plan keeps none: the 2026-09-08 decision requires the owner's approval
+  of a live test's models, scope and spending, and nothing here needs one;
+  the owner's first real session is the live check.
+
+Pending (ask one at a time):
+
 - **H2 — Open items before hosting.** Context: `.agents/state.md` lists the
   non-production `baseUrl`/`ollamaUrl` hardening as optional and unapproved,
   and the gameplay-only run as awaiting approval. In production mode the first
@@ -65,17 +77,19 @@ there is still no shipped or player-validated game.
   endpoints; only the environment's `OLLAMA_URL`/`CUSTOM_ENDPOINT_URL` count),
   and the second is a game-quality check unrelated to hosting.
   Recommendation: neither blocks hosting; host with `NODE_ENV=production`.
-- **H3 — Codex as a provider.** Context: the app has no Codex transport; the
-  Claude Code subscription provider and Ollama cover the no-API-key setup.
-  Adding Codex is a new provider with its own design (tool lockdown, auth
-  status, fallback classification). Recommendation: not part of hosting;
-  plan it separately if wanted.
-- **H4 — A live check by an agent after deployment.** Context: the
-  2026-09-08 decision requires the owner's approval of model assignments,
-  scope and spending before any agent-run live test. Acceptance in this plan
-  uses no model call (health, provider status rows, model catalogs).
-  Recommendation: no agent live check; the owner's first real session is the
-  live check. If the owner wants one, it needs its own approved scope.
+- **H5 — What Codex may do inside a game turn.** Context: `codex exec`
+  runs an agent with shell and file tools; in its `read-only` sandbox it
+  can still read every file the service account can read. Game prompts
+  carry players' text, including a remote seat player's, so a crafted
+  input could steer Codex to read a file and the narration would show it
+  to the table. The Claude Code provider runs with no tools (`--tools ''`).
+  Options: (a) Codex as shipped, `read-only` sandbox, tools available;
+  (b) Codex with no tool reaching the model (its model catalog overridden
+  so only plain replies remain, the same technique the owner's other
+  project uses; evidence gate C2). Consequence of (a): no extra work, and
+  any file the account can read can reach the table; of (b): an evidence
+  gate and a little more code, and Codex then answers like the other
+  providers. Recommendation: (b).
 
 ## Facts (from the code at `24f32fb`)
 
@@ -162,9 +176,11 @@ there is still no shipped or player-validated game.
 
 ## Slices
 
-One slice per commit, each with its records. Hosting needs A1 (and A4 if
-H1 = (b)); A0 and A2 may land in any order. Suggested order: A1, A0, A2; A4 only
-after H1 = (b). Verification entry point: `node test.js` (repo guidance);
+One slice per commit, each with its records. Hosting needs A1; A0, A2 and
+A5 may land in any order (A5 is phase 1 by the owner's H3 ruling, but the
+game runs on Claude Code and Ollama without it). Suggested order: A1, A0,
+A2, A5. A4 is withdrawn; its text below is kept only as the record of the
+reviewed design. Verification entry point: `node test.js` (repo guidance);
 docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
 `public/theme-vars.js`, so the browser suite is not required.
 
@@ -358,7 +374,9 @@ release), dummy secrets, the committed import fixture
 (`test-fixtures/campaign-bundle-v1.json`, no model call), and a smoke-test
 override with its own image tag, container name, loopback port and volume.
 
-### A4 — Open-access production mode (only if H1 = (b); native only)
+### A4 — Open-access production mode (withdrawn: H1 ruled (a))
+
+Not to be built. The design reviewed before the ruling, kept for the record:
 
 - `ACCESS_MODE` environment value: unset or `secrets` = today's behaviour;
   `open` = in production, `startServer` does not require `ACCESS_SECRET` and
@@ -377,6 +395,47 @@ override with its own image tag, container name, loopback port and volume.
   `/api/admin/settings` still answers 403. Bite proof for each guard.
 - `docker-compose.yml` is not changed: it keeps requiring `ACCESS_SECRET`.
 - Verify: `node test.js`; README (A2) updated in the same slice.
+
+### A5 — Codex subscription provider (H3: phase 1)
+
+- Provider id `codex`, beside `claude-code` in `AI_PROVIDERS`, the admin
+  provider table and the registry; no API-key field. New module
+  `codex-provider.js`, modelled on `claude-code-provider.js`: spawn
+  `CODEX_PATH` (absolute) or `codex`, no shell, in a fresh `mkdtemp`
+  folder, with `OPENAI_API_KEY`, `CODEX_API_KEY` and `OPENAI_BASE_URL`
+  removed from the child's environment (so the subscription sign-in is
+  used and nothing is billed to a key); argv `exec --json --ephemeral
+  --skip-git-repo-check --sandbox read-only -C <tmp> [-m <model>] -`, plus
+  H5's tool override when H5 = (b); the system instruction and the prompt
+  go on stdin as one text; stdout capped at 4 MiB; the same timeout bounds
+  as Claude Code (`CODEX_TIMEOUT_MS`, default 240 s).
+- Reply: the text of the last `item.completed` event whose item `type` is
+  `agent_message` in the JSON event stream; a `turn.failed` or `error`
+  event, no agent message, a non-zero exit, or an output-limit hit is an
+  error with no raw output in its message. Which failures are transient
+  (retried once, then the role's fallback, per the 2026-07-03 decision) is
+  set from evidence C1: timeouts, and usage-limit and server errors if the
+  stream marks them.
+- Sign-in before each generation and in the admin status row (no
+  generation): `codex --version`, then `codex login status`, which must
+  report a ChatGPT sign-in; an API-key sign-in or none is refused, with the
+  same safe status fields as the Claude Code row.
+- Evidence gates, recorded in this plan before code: C1 — on the
+  installed Codex version, with a disposable prompt and no game data:
+  the `--json` event shapes for success, a failed turn and a usage limit,
+  and the `codex login status` output for a ChatGPT sign-in, an API key
+  and none; C2 (H5 = (b) only) — the override that leaves no tool for the
+  model, shown by the stream listing no tool call and the model's own
+  account of its tools. Both cost the owner's Codex allowance a few turns;
+  they are agent-run model calls, so per the 2026-09-08 decision their
+  scope (these prompts, at most ten turns) needs the owner's go first.
+- Tests (injected runner, as for Claude Code): argv and environment
+  (keys stripped, no shell, the temp folder removed afterwards, H5's
+  override present when chosen); reply extraction from captured C1 streams;
+  each failure path; the output cap; the timeout; the sign-in refusals;
+  the admin status row; a role configured with `codex` routes through it
+  and falls back on a transient error. Bite proof for each guard.
+- Verify: `node test.js`; README (A2's provider section) gains Codex.
 
 ## Records
 
