@@ -13,7 +13,7 @@ The owner named Fable, then Codex, as this work's reviewers. Fable's generation 
 |---|---|---|---|---|---|
 | hst-1 | MEDIUM | `node test.js` fails on an unprivileged Windows account (directory symlinks need a privilege) | `[~]` fixed; not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
 | hst-2 | LOW | The README's example unit can start in open mode and report healthy | `[~]` fixed; not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
-| hst-3 | LOW | The first-time database command can leave root-owned files the service cannot write | `[ ]` admitted | `master` | claude/claude-fable-5-2/effort not stated |
+| hst-3 | LOW | The first-time database command can leave root-owned files the service cannot write | `[~]` fixed; not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
 
 ## Openreview — production hosting plan (2026-12-11)
 

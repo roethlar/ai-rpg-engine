@@ -1062,11 +1062,14 @@ fixed in its own commit with a record in `.agents/review/findings/`:
   each start, production mode and both secrets in the environment the service
   really gets. The check's command passes only then (seven cases run), and
   `systemd-analyze verify` accepts the unit.
-- **hst-3 (LOW), admitted.** The first-time database command does not say
+- **hst-3 (LOW), admitted, fixed.** The first-time database command does not say
   to run it as the service's account. Shown by giving a database made with
   that command the permissions a root-made one has for the service account
   (not writable): the unit's size check passed. The `sqlite3` read then
   failed ("attempt to write a readonly database": the WAL database needs its
   `-shm` file in that folder), and `initDb()` failed with `SQLITE_READONLY`.
   The service cannot start and retries every ten seconds. That is the loud
-  failure Fable predicted, at the pre-check rather than at `initDb`.
+  failure Fable predicted, at the pre-check rather than at `initDb`. Fixed:
+  the README says to run it from the app folder as the service's account
+  (`sudo -u aetheria env RPG_DB_PATH=… node …`), and why. The `sudo` form was
+  not run (no `sudo` for this agent).

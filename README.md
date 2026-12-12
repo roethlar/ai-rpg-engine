@@ -290,16 +290,21 @@ data, switch to the new release and start it. Copy the data first: schema
 migrations run at every start and cannot be reversed.
 
 **The first start and later starts.** The app creates a missing database, so
-create it once, deliberately, when installing, from the app folder:
+create it once, deliberately, when installing, from the app folder and as
+the account the service runs as (here `aetheria`):
 
 ```bash
-RPG_DB_PATH=/srv/aetheria/data/rpg_engine.db node --input-type=module \
+sudo -u aetheria env RPG_DB_PATH=/srv/aetheria/data/rpg_engine.db node --input-type=module \
   -e 'const db = await import("./db.js"); await db.initDb(); await db.closeDb();'
 ```
 
-and have every later start refuse to run without it, so that a lost
-database or an unmounted data folder stops the service instead of starting
-an empty game. An initialized game with no campaigns is valid.
+The database, its folder and its `-wal` and `-shm` files must belong to that
+account. Made from a root shell, they cannot be written by the service, and
+it cannot start: SQLite cannot create the `-shm` file it needs even to read
+the database, and the app's start-up migrations cannot write. Have every
+later start refuse to run without the database, so that a lost database or
+an unmounted data folder stops the service instead of starting an empty
+game. An initialized game with no campaigns is valid.
 
 **An example systemd unit.** The paths are examples: the app in
 `/srv/aetheria/app` (a real folder, run as `node server.js` from it), its

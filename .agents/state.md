@@ -20,8 +20,11 @@ to `docs/history/state-archive.md`.
   2026-07-26 opt-in). A5 is built: its gates C1 and C2 (3 of the 10 live turns; the tool
   override and the read-only sandbox combine) and the Codex provider, committed here and not
   pushed (the plan's Implementation record has the evidence). Fable's review of A0–A2
-  (pinned to `9b11bf8`) came back acceptable with changes, three findings, handled after A5
-  (the plan's Review section). Next: Fable's review of A5, then Codex's of A0, A1, A2 and A5
+  (pinned to `9b11bf8`) came back acceptable with changes. Its three findings are admitted
+  and fixed, one commit each, none re-reviewed: hst-1 (the suite on Windows), hst-2 (the
+  example unit's production check) and hst-3 (the first-time database's owner). The plan's
+  Review section and `.agents/review/index.md` hold them. Active review loop: see
+  `.agents/review/index.md`. Next: Fable's review of A5, then Codex's of A0, A1, A2 and A5
   (the owner's order), then phase 2.
   The 2026-12-12 decision records the key-rights auth workstream as
   next. The host side lives in the owner's private host-configuration repository, never here
