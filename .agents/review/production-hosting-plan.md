@@ -25,9 +25,10 @@ the documentation an operator follows.
 - A1: an unauthenticated health endpoint the deploy tooling and the portal
   can poll.
 - A2: README hosting guidance, and a correction of the stale Ollama section.
-- A3: Docker: a `.dockerignore` so the image never carries `.env`, data or
-  Git history, and the Compose file passes `ADMIN_SECRET` (today `/admin` is
-  unusable in that deployment).
+- A3: Docker (independent of the native hosting): the image is built from
+  the committed tree so it never carries `.env`, data or untracked files;
+  Compose passes `.env` at runtime, passes `ADMIN_SECRET`, and pins the
+  database inside its volume.
 - A4: only if H1 is ruled "open": an explicit open-access production mode,
   for native installations only.
 
@@ -139,13 +140,17 @@ there is still no shipped or player-validated game.
   not the database works.
 - Logging is `console.*` (stdout/stderr): suited to a service manager's journal.
 - Docker: the image (`node:22-slim`) has no Claude Code CLI, so the
-  `claude-code` provider cannot work in it; `docker-compose.yml` sets
-  `NODE_ENV=production` but does not pass `ADMIN_SECRET`, so `/admin` is
-  always 403 there, and it still defaults `AI_PROVIDER=gemini`. The
-  Dockerfile copies the whole build context (`COPY . .`) and there is no
-  `.dockerignore`, so a configured checkout's `.env`, `data/` and `.git` go
-  into the image layers. Compose requires a non-empty `ACCESS_SECRET` at
-  interpolation.
+  `claude-code` provider cannot work in it. `docker-compose.yml` sets
+  `NODE_ENV=production` and passes neither `ADMIN_SECRET` nor the rest of
+  `.env`; it still defaults `AI_PROVIDER=gemini`. The Dockerfile copies the
+  whole build context (`COPY . .`) and there is no `.dockerignore`, so a
+  configured checkout's `.env`, `data/` and `.git` go into the image layers,
+  and the container's settings today come partly from that copied `.env`
+  (read by `dotenv` at start). So in the current image `/admin` (the HTML
+  page, always served) works only if the copied `.env` held `ADMIN_SECRET`;
+  otherwise `/api/admin/*` answers 403 in production. Compose requires a
+  non-empty `ACCESS_SECRET` at interpolation and persists only
+  `/usr/src/app/data` (volume `rpg-data`).
 - Tests: `node test.js` sets `RPG_DB_PATH` to a temp file before any
   dynamic import of `db.js`, imports `server.js` (so a `.env` in the working
   directory would be read), listens only on `127.0.0.1:0`, and never imports
@@ -187,12 +192,14 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   it reads an application table, so an initialized empty database passes and
   a missing or unreadable `campaigns` table fails. Timeout
   `app.locals.healthTimeoutMs`, default 2000 (shorter than the 5 s a caller
-  should allow; A2 says so). Both overridable for tests only. At most one
-  probe is outstanding: a request arriving while a probe is pending waits on
-  that same promise (with its own timeout) instead of queuing another
-  database read behind application work; the shared promise is cleared when
-  it settles, so a stalled read keeps answering 503 until it settles and the
-  next request after that starts a fresh probe.
+  should allow; A2 says so). Both overridable for tests only. One timed
+  result per database read: when no read is pending, a request starts one
+  and stores `timed = Promise.race([read, deadline])` (the deadline settles
+  as "timed out" after `healthTimeoutMs`); every request while that read is
+  pending awaits the same `timed`, so after the deadline later polls answer
+  503 at once and attach nothing new to the stalled read; when the read
+  itself settles, the stored entry is cleared and the next request starts a
+  fresh read.
 - `R`: `export function readRevision(appDir)` returns the trimmed content of
   `<appDir>/REVISION` when it matches `^[0-9a-f]{40}$`, else `null`; read once
   at module load into `app.locals.revision`. Deploy tooling writes `REVISION`
@@ -204,9 +211,9 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   `app.locals.revision`; (3) a rejecting probe → 503, `ok: false`, body has
   exactly the two keys; (4) a test-controlled deferred probe with
   `healthTimeoutMs` 50: the first request answers 503 within one second;
-  four more requests while it is still pending also answer 503 and the
-  probe has been called once; then resolve it, and the next request calls
-  the probe again and answers 200; (5) a probe that resolves after 30 ms
+  four more requests after the deadline, while the read is still pending,
+  each answer 503 within 20 ms, and the probe has been called once; then
+  resolve it, and the next request calls the probe again and answers 200; (5) a probe that resolves after 30 ms
   with `healthTimeoutMs` 200 → 200; (6) `HEALTH_PROBE_SQL` run through a
   separate `sqlite3.Database` on temp files: an empty file rejects (no such
   table), a file with an empty `campaigns` table resolves. Each test
@@ -237,8 +244,12 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   <file>"`). Check a restore in isolation: put the restored database and
   media in a new folder, start a second instance on another port with
   `RPG_DB_PATH` pointing at the restored database and `data` at the
-  restored media, the live ones out of its reach, and open a known
-  campaign and one of its saved narrations or images; upgrade
+  restored media, the live ones out of its reach and no provider or voice
+  settings in its environment, and open a known campaign; for media, never
+  play a narration in that instance (a missing manifest makes the app
+  synthesize a new one when a voice provider is configured): record the
+  checksum of one saved segment or image before the backup and compare it
+  with the restored file, read directly; upgrade
   (`npm ci`, `node test.js` in a directory without `.env`, `npm prune
   --omit=dev`, then restart; copy the data first because migrations run at
   start and are not reversible); a generic systemd unit example whose
@@ -256,27 +267,44 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
 
 ### A3 — Docker build context and Compose
 
-- New `.dockerignore` as an allowlist, so nothing local can enter the image
-  wherever it is stored (a relocated database, `.env`, Git history): `*`,
-  then `!package.json`, `!package-lock.json`, `!*.js`, `!public/`,
-  `!admin/`. The runtime needs only those (`server.js` and its root-level
-  modules, `public/`, `admin/`); the image's `npm install --omit=dev` uses
-  the two package files.
-- `docker-compose.yml`: today the container reads the checkout's `.env`
-  only because `COPY . .` puts it in the image. Replace that with runtime
-  configuration: `env_file: [{ path: .env, required: false }]` (Compose 2.24
-  or later), so every setting in `.env` (custom and image endpoints, xAI and
-  other keys, per-role settings) reaches the container without being in the
-  image; add `ADMIN_SECRET=${ADMIN_SECRET:-}` and
-  `TRUST_PROXY=${TRUST_PROXY:-}` to `environment`. The required
+Independent of hosting on the owner's server (which runs natively); it makes
+the documented Docker path safe.
+
+- The image is built from the committed tree, never from the working
+  folder: `package.json` gains `"docker:build": "git archive --format=tar
+  HEAD | docker build -t aetheria-gm:local -"`, and `docker-compose.yml`
+  uses `image: aetheria-gm:local` instead of `build: .`. Untracked files
+  (a local database anywhere, `.env`, scratch scripts in `admin/` or
+  `public/`) therefore never reach the image. A `.dockerignore` allowlist
+  (`*`, then `!package.json`, `!package-lock.json`, `!*.js`, `!public/`,
+  `!admin/`) also guards a plain `docker build .`.
+- `docker-compose.yml`, runtime configuration instead of the copied `.env`:
+  `env_file: [{ path: .env, required: false }]` (Compose 2.24 or later), so
+  every setting in `.env` (custom and image endpoints, xAI and other keys,
+  per-role settings) reaches the container without being in the image;
+  `environment` adds `ADMIN_SECRET=${ADMIN_SECRET:-}` and
+  `TRUST_PROXY=${TRUST_PROXY:-}` and pins
+  `RPG_DB_PATH=/usr/src/app/data/rpg_engine.db`, which overrides any
+  `RPG_DB_PATH` in `.env`, so campaigns always live in the `rpg-data`
+  volume (README: a different path needs its own volume). The required
   `ACCESS_SECRET` stays.
-- Verify: `git diff --check`. Not runnable here (no container runtime on the
-  authoring host), so the commit says so and the first Docker host runs:
-  `docker compose config`; a build from a checkout holding a dummy `.env`
-  (with a dummy `CUSTOM_ENDPOINT_URL`), `data/marker` and a dummy database
-  at `storage/campaign.sqlite`; `docker run --rm <image> find /usr/src/app
-  -maxdepth 2 -not -path '*/node_modules*'` shows none of the three; and
-  `docker compose run --rm aetheria-gm env` shows the dummy endpoint.
+- README "Docker Installation": `npm run docker:build`, then
+  `docker compose up -d`; the image has no Claude Code; open mode (A4) is
+  not offered through Compose.
+- Verify: `git diff --check`; `node -e` parse of `package.json`. Not
+  runnable here (no container runtime on the authoring host), so the commit
+  says so and the first Docker host runs, from a checkout holding a dummy
+  `.env` (a dummy `CUSTOM_ENDPOINT_URL` and `ADMIN_SECRET`, and
+  `RPG_DB_PATH=/tmp/x.sqlite`), untracked `admin/scratch.db`,
+  `public/scratch.txt`, `local-config.js` and `data/marker`:
+  `docker compose config`; `npm run docker:build`; `docker run --rm
+  aetheria-gm:local find /usr/src/app -maxdepth 2 -not -path
+  '*/node_modules*'` shows none of the untracked files and no `.env`;
+  `docker compose up -d`, create a campaign, `docker compose down` and `up
+  -d` again: the campaign is still listed (the pinned path, not
+  `/tmp/x.sqlite`); `POST /api/admin/verify` answers 401 with a wrong
+  password and 200 with the dummy `ADMIN_SECRET`; `docker compose exec
+  aetheria-gm printenv CUSTOM_ENDPOINT_URL` shows the dummy endpoint.
 
 ### A4 — Open-access production mode (only if H1 = (b); native only)
 
@@ -348,3 +376,21 @@ approval of the plan is what approves them.
   list misses relocated databases; MEDIUM: `SELECT 1` passes without a
   campaign table; MEDIUM: a never-settling test probe poisons later tests)
   — admitted, each the same defect as a change above, repaired in this plan.
+- Third pass, openreview codex (`gpt-6.2-astra` @ xhigh, as above) over
+  `24f32fb244fbe65b6a8f2dc7e9b4d0687dccfcb5..39e161ef5180b8b8b26cf06a5ca4c82771017b85`:
+  acceptable_with_changes; 2026-12-12 00:10:37–00:13:08 UTC; resolved model
+  not reported; capability proof succeeded; every command a read. Material
+  changes, all adopted: (1) pin Compose's database inside the volume and
+  check a campaign survives recreation — A3 (`RPG_DB_PATH` pinned in
+  `environment`, the recreate check); (2) build the image from the
+  committed tree and test for untracked files inside the included folders —
+  A3 (`docker:build` via `git archive`, Compose uses that image, the
+  allowlist kept as a guard, untracked files under `admin/`, `public/` and
+  the root in the check); (3) verify restored media by checksum with
+  provider access absent — A2; (4) one deadline per database read, reused
+  until the read settles — A1 and its test 4. Findings: five (HIGH:
+  forwarding `.env` can move campaigns out of the volume; HIGH: the
+  allowlist admits untracked files; HIGH: playing restored narration can
+  regenerate it; MEDIUM: a stalled probe gains a callback per poll; LOW:
+  the Facts misdescribed `/admin` in Compose) — admitted; the first four are
+  the changes above, the fifth is corrected in Facts.
