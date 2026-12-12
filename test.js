@@ -7286,6 +7286,241 @@ async function testEntryPointGuard() {
   }
 }
 
+// -------------------------------------------------------------
+// GET /healthz (hosting plan A1)
+// -------------------------------------------------------------
+async function testHealthEndpoint() {
+  console.log(' - Running /healthz tests...');
+  const http = await import('http');
+  const { spawnSync } = await import('child_process');
+  const { fileURLToPath, pathToFileURL } = await import('url');
+  const sqlite3 = (await import('sqlite3')).default;
+  const db = await import('./db.js');
+  const { app, readRevision, HEALTH_PROBE_SQL } = await import('./server.js');
+
+  const saved = {
+    revision: app.locals.revision,
+    healthProbe: app.locals.healthProbe,
+    healthTimeoutMs: app.locals.healthTimeoutMs,
+    healthDeadline: app.locals.healthDeadline
+  };
+  const previousAccess = process.env.ACCESS_SECRET;
+  const repoRoot = path.dirname(fileURLToPath(import.meta.url));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-health-'));
+  const deferred = () => {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  };
+  const turn = () => new Promise(resolve => setImmediate(resolve));
+  // The test's own bound on a request that must answer; never a judgement of speed.
+  const withinTestBound = (promise, message) => Promise.race([
+    promise,
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new assert.AssertionError({ message })), 10000);
+      timer.unref();
+    })
+  ]);
+  const pendingReads = [];
+  const pendingDeadlines = [];
+  let server;
+
+  try {
+    await db.initDb();
+    process.env.ACCESS_SECRET = 'health-route-host';
+    server = await new Promise(resolve => {
+      const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+    });
+    const port = server.address().port;
+    const request = (headers = {}) => new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port, path: '/healthz', method: 'GET', headers }, response => {
+        const chunks = [];
+        response.on('data', chunk => chunks.push(chunk));
+        response.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          let body = null;
+          try { body = JSON.parse(text); } catch { /* asserted below */ }
+          resolve({ status: response.statusCode, headers: response.headers, body, text });
+        });
+      });
+      req.on('error', reject);
+      req.end();
+    });
+
+    // (1) No credentials needed while ACCESS_SECRET is set; the default probe
+    // reads the initialized test database.
+    const open = await request();
+    assert.strictEqual(open.status, 200, '/healthz answers without an Authorization header');
+    assert.strictEqual(open.body?.ok, true, 'A readable database is healthy');
+    assert.strictEqual(open.headers['cache-control'], 'no-store', 'The health answer is never cached');
+
+    // (2) The release revision.
+    const sha = '0123456789abcdef0123456789abcdef01234567';
+    const revDir = path.join(tmp, 'rev');
+    fs.mkdirSync(revDir);
+    assert.strictEqual(readRevision(revDir), null, 'A missing REVISION reads as null');
+    fs.writeFileSync(path.join(revDir, 'REVISION'), `${sha}\n`);
+    assert.strictEqual(readRevision(revDir), sha, 'A full commit id is read, trimmed');
+    for (const malformed of ['', 'not-a-commit', sha.toUpperCase(), sha.slice(0, 39), `${sha}0`, `${sha} extra`]) {
+      fs.writeFileSync(path.join(revDir, 'REVISION'), malformed);
+      assert.strictEqual(readRevision(revDir), null, `A malformed REVISION (${JSON.stringify(malformed)}) reads as null`);
+    }
+    app.locals.revision = sha;
+    assert.strictEqual((await request()).body?.revision, sha, 'The route echoes app.locals.revision');
+    app.locals.revision = null;
+    assert.strictEqual((await request()).body?.revision, null, 'No revision is reported as null');
+
+    // (3) A failing probe: 503, two keys, no error text.
+    for (const failing of [
+      () => Promise.reject(new Error('PRIVATE_HEALTH_DETAIL /private/path')),
+      () => { throw new Error('PRIVATE_HEALTH_DETAIL /private/path'); }
+    ]) {
+      app.locals.healthProbe = failing;
+      const failed = await request();
+      assert.strictEqual(failed.status, 503, 'A failing database read answers 503');
+      assert.strictEqual(failed.body?.ok, false, 'A failing database read is not ok');
+      assert.deepStrictEqual(Object.keys(failed.body).sort(), ['ok', 'revision'], 'The body has exactly ok and revision');
+      assert.strictEqual(failed.text.includes('PRIVATE_HEALTH_DETAIL'), false, 'No error text reaches the body');
+      assert.strictEqual(failed.headers['cache-control'], 'no-store', 'A failure is never cached either');
+    }
+
+    // (4) One read, one deadline: a stalled read answers 503 at its deadline,
+    // later polls answer 503 at once without a new read, and a settled read
+    // lets the next poll start afresh. The test controls every settlement.
+    let probeCalls = 0;
+    const stalled = deferred();
+    pendingReads.push(stalled);
+    const firstCall = deferred();
+    app.locals.healthProbe = () => {
+      probeCalls += 1;
+      firstCall.resolve();
+      return probeCalls === 1 ? stalled.promise : Promise.resolve({ id: 1 });
+    };
+    app.locals.healthDeadline = () => {
+      const deadline = deferred();
+      pendingDeadlines.push(deadline);
+      return deadline.promise;
+    };
+    let firstSettled = false;
+    const firstRequest = request().then(response => { firstSettled = true; return response; });
+    await withinTestBound(firstCall.promise, 'The first poll starts a database read');
+    for (let i = 0; i < 20; i += 1) await turn();
+    assert.strictEqual(firstSettled, false, 'The first poll waits for its read or its deadline');
+    assert.strictEqual(pendingDeadlines.length, 1, 'The read has one deadline');
+    pendingDeadlines[0].resolve('timed out');
+    const expired = await withinTestBound(firstRequest, 'The expired deadline answers the first poll');
+    assert.strictEqual(expired.status, 503, 'An expired deadline answers 503');
+    for (let i = 0; i < 4; i += 1) {
+      const again = await withinTestBound(request(), 'A poll during a stalled read answers');
+      assert.strictEqual(again.status, 503, 'A poll during the stalled read answers 503 at once');
+    }
+    assert.strictEqual(probeCalls, 1, 'No new read starts while one is pending');
+    assert.strictEqual(pendingDeadlines.length, 1, 'No new deadline starts while one read is pending');
+    stalled.resolve({ id: 1 });
+    await turn();
+    const recovered = await withinTestBound(request(), 'The poll after the read settled answers');
+    assert.strictEqual(probeCalls, 2, 'The next poll after the read settled starts a fresh read');
+    assert.strictEqual(recovered.status, 200, 'A fresh read that answers is healthy again');
+
+    // (4b) The default deadline, left in place, answers a stalled read.
+    app.locals.healthDeadline = saved.healthDeadline;
+    app.locals.healthTimeoutMs = 50;
+    let slowCalls = 0;
+    const slow = deferred();
+    pendingReads.push(slow);
+    app.locals.healthProbe = () => {
+      slowCalls += 1;
+      return slowCalls === 1 ? slow.promise : Promise.resolve({ id: 1 });
+    };
+    const bounded = await withinTestBound(request(), 'The default deadline answers a stalled read');
+    assert.strictEqual(bounded.status, 503, 'The default deadline answers 503');
+    slow.resolve({ id: 1 });
+    await turn();
+    const afterSlow = await withinTestBound(request(), 'The poll after the slow read answers');
+    assert.strictEqual(slowCalls, 2, 'After the slow read settled, the next poll runs a fresh probe');
+    assert.strictEqual(afterSlow.status, 200, 'The fresh probe is healthy');
+
+    // (5) A read that settles before the deadline is healthy.
+    app.locals.healthTimeoutMs = 200;
+    app.locals.healthProbe = () => new Promise(resolve => setTimeout(resolve, 30, { id: 1 }));
+    assert.strictEqual((await request()).status, 200, 'A 30 ms read within a 200 ms deadline answers 200');
+
+    // (6) The probe's SQL needs the application's campaigns table.
+    const probeFile = async file => {
+      const conn = new sqlite3.Database(file);
+      try {
+        return await new Promise((resolve, reject) => {
+          conn.get(HEALTH_PROBE_SQL, (err, row) => (err ? reject(err) : resolve(row)));
+        });
+      } finally {
+        await new Promise(resolve => conn.close(() => resolve()));
+      }
+    };
+    const runOn = async (file, sql) => {
+      const conn = new sqlite3.Database(file);
+      try {
+        await new Promise((resolve, reject) => conn.run(sql, err => (err ? reject(err) : resolve())));
+      } finally {
+        await new Promise(resolve => conn.close(() => resolve()));
+      }
+    };
+    const emptyFile = path.join(tmp, 'empty.db');
+    fs.writeFileSync(emptyFile, '');
+    await assert.rejects(probeFile(emptyFile), /no such table/, 'The probe fails on a database without the game schema');
+    const campaignsFile = path.join(tmp, 'campaigns.db');
+    await runOn(campaignsFile, 'CREATE TABLE campaigns (id INTEGER PRIMARY KEY)');
+    await assert.doesNotReject(probeFile(campaignsFile), 'The probe passes on an empty campaigns table');
+
+    // (7) The default probe through the route, in child processes (db.js is a
+    // singleton): a database with no tables answers 503; an initialized one 200.
+    const noTablesFile = path.join(tmp, 'no-tables.db');
+    await runOn(noTablesFile, 'PRAGMA user_version = 1');
+    const childScript = [
+      `const { app } = await import(${JSON.stringify(pathToFileURL(path.join(repoRoot, 'server.js')).href)});`,
+      `const db = await import(${JSON.stringify(pathToFileURL(path.join(repoRoot, 'db.js')).href)});`,
+      "if (process.env.HEALTH_INIT === '1') await db.initDb();",
+      "const server = await new Promise(resolve => { const l = app.listen(0, '127.0.0.1', () => resolve(l)); });",
+      "const response = await fetch('http://127.0.0.1:' + server.address().port + '/healthz');",
+      'const body = await response.json();',
+      "console.log('HEALTH ' + JSON.stringify({ status: response.status, body }));",
+      'process.exit(0);'
+    ].join('\n');
+    const childCwd = path.join(tmp, 'cwd');
+    fs.mkdirSync(childCwd);
+    const runChild = (dbFile, init) => {
+      const child = spawnSync(process.execPath, ['--input-type=module', '-e', childScript], {
+        cwd: childCwd,
+        env: { PATH: process.env.PATH || '', RPG_DB_PATH: dbFile, HEALTH_INIT: init ? '1' : '0' },
+        encoding: 'utf8',
+        timeout: 60000,
+        killSignal: 'SIGKILL'
+      });
+      const line = (child.stdout || '').split('\n').find(text => text.startsWith('HEALTH '));
+      assert.ok(line, `The health child answered (status ${child.status}): ${child.stderr}`);
+      return JSON.parse(line.slice('HEALTH '.length));
+    };
+    const noSchema = runChild(noTablesFile, false);
+    assert.strictEqual(noSchema.status, 503, 'The default probe fails on a database without tables');
+    assert.strictEqual(noSchema.body.ok, false, 'A database without tables is not ok');
+    const initialized = runChild(path.join(tmp, 'initialized.db'), true);
+    assert.strictEqual(initialized.status, 200, 'The default probe passes on an initialized database');
+    assert.strictEqual(initialized.body.ok, true, 'An initialized database is ok');
+  } finally {
+    for (const read of pendingReads) read.resolve({ id: 1 });
+    for (const deadline of pendingDeadlines) deadline.resolve('timed out');
+    await turn();
+    Object.assign(app.locals, saved);
+    if (previousAccess === undefined) delete process.env.ACCESS_SECRET;
+    else process.env.ACCESS_SECRET = previousAccess;
+    if (server) {
+      server.closeAllConnections?.();
+      await new Promise(resolve => server.close(resolve));
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 // Run all test functions
 async function runAll() {
   try {
@@ -7355,6 +7590,7 @@ async function runAll() {
     await testProviderEndpointPin();
     await testTaskQueueSerialization();
     await testEntryPointGuard();
+    await testHealthEndpoint();
     const { runRulesStoreTests } = await import('./test-rules-store.mjs');
     await runRulesStoreTests();
     const { runClassCreationTests } = await import('./test-class-creation.mjs');

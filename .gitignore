@@ -8,6 +8,9 @@ yarn-error.log*
 .env
 .env.local
 
+# Release commit written by deploy tooling (read by GET /healthz)
+/REVISION
+
 # Databases
 data/
 *.db

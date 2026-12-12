@@ -491,6 +491,26 @@ settings), after `npm ci` in the clone.
   `isEntryPoint` kept and the old comparison wired back into the guard
   fails the child-process case. Choice where the plan was silent: the test
   also checks a module URL whose file is missing (`false`).
+- **A1 landed (2026-12-12).** `GET /healthz`, `HEALTH_PROBE_SQL`,
+  `readRevision` and the single-flight timed read in `server.js`;
+  `/REVISION` in `.gitignore`; `testHealthEndpoint` in `test.js` (cases 1–7
+  as planned). The suite passes. Shown to bite, each restored: (1) the
+  route removed fails "/healthz answers without an Authorization header";
+  (2) 200 regardless of the probe fails case 3 ("A failing database read
+  answers 503") and, with case 3 skipped, case 4 ("An expired deadline
+  answers 503"); (3) a new probe per request fails case 4 ("A poll during
+  the stalled read answers 503 at once"); (4) a default deadline that never
+  settles fails case 4b at the test's own 10 s bound ("The default deadline
+  answers a stalled read"); (5) `SELECT 1` fails case 6 ("Missing expected
+  rejection") and, with that check skipped, case 7 ("The default probe
+  fails on a database without tables"). Choices where the plan was silent:
+  `revision` is `null` when unknown; a probe that throws synchronously and a
+  deadline that rejects both count as failures (503); the default
+  deadline's timer is unreferenced, so it never holds the process open; the
+  route sits after the security-header and body-size middleware, before the
+  static files; `.gitignore` anchors the file to the root (`/REVISION`);
+  case 7's table-less database is a non-empty SQLite file (`PRAGMA
+  user_version = 1`), not a zero-byte one.
 
 ## Review
 

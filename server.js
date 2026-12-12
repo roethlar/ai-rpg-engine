@@ -166,6 +166,69 @@ app.use((req, res, next) => {
   if (req.path.replace(/\/+$/, '').toLowerCase() === '/api/campaigns/import') return next();
   return smallJsonParser(req, res, next);
 });
+
+// Health check for deploy tooling and monitors: unauthenticated, not rate
+// limited, outside /api. It answers 200 when a read of an application table
+// settles within the deadline and 503 otherwise, with only `ok` and the
+// release's `revision` in the body (no error text, configuration or paths).
+// `healthProbe`, `healthTimeoutMs` and `healthDeadline` are overridable for
+// tests only.
+export const HEALTH_PROBE_SQL = 'SELECT id FROM campaigns LIMIT 1';
+
+// The release's commit, written into its folder by deploy tooling; `null`
+// when the file is missing or is not a full lowercase commit id.
+export function readRevision(appDir) {
+  try {
+    const value = fs.readFileSync(path.join(appDir, 'REVISION'), 'utf8').trim();
+    return /^[0-9a-f]{40}$/.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+app.locals.revision = readRevision(__dirname);
+app.locals.healthProbe = () => db.get(HEALTH_PROBE_SQL);
+app.locals.healthTimeoutMs = 2000;
+app.locals.healthDeadline = ms => new Promise(resolve => {
+  const timer = setTimeout(resolve, ms, 'timed out');
+  timer.unref?.();
+});
+
+// One timed result per database read: while a read is pending, every request
+// awaits the same race of that read against its one deadline, so a stalled
+// read gains no new callbacks and later polls answer 503 at once after the
+// deadline. The entry is cleared when the read itself settles.
+let pendingHealthCheck = null;
+function healthCheckResult() {
+  if (!pendingHealthCheck) {
+    let read;
+    try {
+      read = Promise.resolve(app.locals.healthProbe());
+    } catch (error) {
+      read = Promise.reject(error);
+    }
+    const readOk = read.then(() => true, () => false);
+    let deadline;
+    try {
+      deadline = Promise.resolve(app.locals.healthDeadline(app.locals.healthTimeoutMs));
+    } catch {
+      deadline = Promise.resolve();
+    }
+    const entry = { timed: Promise.race([readOk, deadline.then(() => false, () => false)]) };
+    pendingHealthCheck = entry;
+    readOk.then(() => {
+      if (pendingHealthCheck === entry) pendingHealthCheck = null;
+    });
+  }
+  return pendingHealthCheck.timed;
+}
+
+app.get('/healthz', async (req, res) => {
+  const ok = await healthCheckResult();
+  res.set('Cache-Control', 'no-store');
+  res.status(ok ? 200 : 503).json({ ok, revision: app.locals.revision ?? null });
+});
+
 // Serve static frontend files
 app.use(express.static(path.join(__dirname, 'public')));
 
