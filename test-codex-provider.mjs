@@ -289,6 +289,9 @@ async function testHelpers(m) {
   const { CODEX_HOME, ...withoutHome } = CHILD_ENV;
   assert.deepStrictEqual(m.codexChildEnv({ ...SERVER_ENV, CODEX_HOME: undefined }), withoutHome,
     'CODEX_HOME is passed only when set');
+  const { HOME: _unsetHome, ...noHome } = SERVER_ENV;
+  assert.strictEqual(m.codexChildEnv(noHome).HOME, os.userInfo().homedir,
+    "Without HOME the child gets the account's home, the one the CLI would fall back to (hst-8)");
 
   assert.strictEqual(
     m.encodeTomlString('line one\nline "two" back\\slash\ttab café \u0001 \u007f'),

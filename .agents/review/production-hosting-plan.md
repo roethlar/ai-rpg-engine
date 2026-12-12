@@ -1582,3 +1582,13 @@ implementing agent decided each item on evidence, without live turns (still
   scan now skips hidden entries; the test fails without that. A skill
   installed between the session's listing and the generation is an accepted
   residual (the owner's own files changing between check and turn).
+- **hst-8's residuals: one fixed (a gap), one accepted.** With `HOME` and
+  `CODEX_HOME` both unset, the CLI uses the account's home from the password
+  database while the provider's `.env` and skill checks looked nowhere;
+  Claude Code's switches do not depend on `HOME`. The child's `HOME` now
+  falls back to that same home (`os.userInfo().homedir`), so the checks look
+  where the CLI will; the test fails without it. A `.env` created between the
+  last check and the CLI's start is an accepted residual. The `.env` refusal
+  stays: under H7 a `.env` in the owner's own Codex home makes Codex
+  unavailable until it moves, which is how H7's "API-key and endpoint
+  variables removed" holds without reading the file.

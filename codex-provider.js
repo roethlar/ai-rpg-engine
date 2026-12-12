@@ -129,8 +129,8 @@ export function resolveCodexExecutable(env = process.env) {
 }
 
 /**
- * The child's whole environment: HOME, PATH and LANG from the server, and
- * CODEX_HOME only when set. No credential or provider variable
+ * The child's whole environment: HOME (else the account's home), PATH and
+ * LANG from the server, and CODEX_HOME only when set. No credential or provider variable
  * (OPENAI_API_KEY, CODEX_API_KEY, CODEX_ACCESS_TOKEN, OPENAI_BASE_URL, ...)
  * can reach it, because nothing else is copied.
  */
@@ -138,6 +138,17 @@ export function codexChildEnv(env = process.env) {
   const child = {};
   for (const name of CHILD_ENV_NAMES) {
     if (typeof env[name] === 'string' && env[name] !== '') child[name] = env[name];
+  }
+  if (!child.HOME) {
+    // hst-8: without HOME the CLI falls back to the account's home from the
+    // password database (0.165.0 utils/home-dir, dirs::home_dir). Naming that
+    // home makes the provider's .env and skill checks look where the CLI will.
+    try {
+      const home = os.userInfo().homedir;
+      if (home) child.HOME = home;
+    } catch (error) {
+      // No password entry: the CLI finds no home either.
+    }
   }
   if (typeof env.CODEX_HOME === 'string' && env.CODEX_HOME.trim() !== '') child.CODEX_HOME = env.CODEX_HOME;
   return child;

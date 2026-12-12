@@ -4,7 +4,7 @@
 `OPENAI_PROJECT` …) reaches the CLI although the provider passes it only four variables, which
 undoes the plan's explicit-environment, subscription-only rule.
 
-**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); held: a design question is with the owner (see the plan's Review)
+**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`). Under H7: the unset-home residual is fixed and the late-`.env` residual is an accepted residual (not re-reviewed)
 
 **Branch**: `master` (one finding per commit)
 
@@ -89,3 +89,26 @@ pre-check covers it.
 **Test:** a `.env` planted between spawns stops the next one from starting. One planted while the
 generation runs discards that generation's reply. Removing either check fails the tests: the
 pre-check through "before any CLI run", the post-check through the generation case.
+
+## Under H7 (2026-12-12)
+
+Codex's second confirmation left two residuals:
+
+- **`HOME` and `CODEX_HOME` both unset: a gap, fixed.** The CLI then falls back to the account's
+  home from the password database (0.165.0 `utils/home-dir`: `CODEX_HOME`, else
+  `dirs::home_dir()`). The provider's checks saw no home, so they looked for no `.env` and turned
+  off no skill, while the CLI loaded both from the account's real home. Claude Code's isolation
+  does not depend on `HOME` (its switches turn user settings and skills off wherever they are), so
+  Codex was less isolated. The smallest fix: the child's `HOME`, when the server has none, is the
+  account's home as Node reads it from the same database (`os.userInfo().homedir`). The CLI then
+  uses the home it would have used anyway, and the checks look there too. Nothing is refused for
+  it. Test: `codexChildEnv` without `HOME` names that home; it fails with the fallback removed.
+- **A `.env` created after the last check, before the CLI reads it: accepted residual.** The
+  provider checks before and after every spawn; a file created in the instant between the check
+  and the CLI's own start is the owner's own Codex files changing between check and turn, which H7
+  accepts. The Claude Code provider does not guard that window either.
+
+Kept, not removed: the `.env` refusal itself. Under H7 the provider uses the owner's own Codex home,
+so a `.env` there makes Codex unavailable until it moves. The refusal is not wrong by H7's own
+terms: H7 removes API-key and endpoint variables, and the CLI would load them from that file past
+the provider's filter. Without reading the file, refusing is the only way to keep that promise.

@@ -109,7 +109,8 @@ configuration (`/etc/codex/`) sets what no pin can override: a `chatgpt_base_url
 requirements file forcing a provider or providers. It names the setting, never its value.
 `codex login status` must say "Logged in using ChatGPT": an API-key sign-in, or none, is refused,
 and `OPENAI_API_KEY`, `CODEX_API_KEY` and other provider variables never reach the CLI (it gets only
-`HOME`, `PATH`, `LANG` and, when set, `CODEX_HOME`). The CLI would load a `.env` file in its Codex
+`HOME`, `PATH`, `LANG` and, when set, `CODEX_HOME`; with no `HOME`, the account's home, which the
+CLI would fall back to anyway). The CLI would load a `.env` file in its Codex
 home into its own environment past that filter (every name not starting with `CODEX_`, so
 `OPENAI_API_KEY` and `OPENAI_BASE_URL` included). The provider therefore refuses to run while the
 Codex home holds one, judging by presence alone without opening it. If the CLI refuses one of the provider's
