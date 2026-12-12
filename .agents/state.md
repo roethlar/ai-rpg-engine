@@ -37,13 +37,24 @@ to `docs/history/state-archive.md`.
   - hst-9, `$name` skill mentions, host skills now kept out;
   - hst-10, mismatched credential stores.
 
+  Codex's confirmation over `e6360a1..542376b` closed hst-6 and found the rest partly closed,
+  plus four new findings. Its core point: the probe and the game's turn were separately
+  configured processes. All are fixed, one commit each, not re-reviewed:
+  - hst-7 to hst-10 reopened and fixed again (a change during a call, a `.env` around every
+    spawn, a scan as deep as the CLI's, the sign-in enforced by the generation's own run);
+  - hst-11, the generation's provider pinned, and system settings no pin can override refused;
+  - hst-12, the login policy pinned, and system login policies refused, so no run can log the
+    account out;
+  - hst-13, one shared preflight (`codexPreflight`), which the phase-2 recipe now calls;
+  - hst-14, the skill list bounded under Linux's per-argument limit.
+
   The plan's Review section and `.agents/review/index.md` hold them; active review loop: see
   that index. No further live turn was used (3 of 10). Open owner question, raised by the
   orchestrating session: whether the host's service gets a Codex home of its own (hst-4).
 
-  Next: a re-review of hst-6 to hst-10, if the orchestrating session dispatches one. Then
-  phase 2, which includes the plan's step running the Codex check on the host's own CLI
-  (0.165.0) before players use it.
+  Next: a re-review of hst-7 to hst-14, if the orchestrating session dispatches one. Then
+  phase 2, which includes running `codexPreflight` on the host's own CLI (0.165.0) before
+  players use it.
   The 2026-12-12 decision records the key-rights auth workstream as
   next. The host side lives in the owner's private host-configuration repository, never here
   (public mirror). Hosting does not make the game shipped or validated. Open item, not hosting

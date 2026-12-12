@@ -1052,6 +1052,53 @@ async function requireChatGptSignIn(run) {
 }
 
 /**
+ * hst-13: the one preflight shared by every game turn and by the host check
+ * (codexPreflight): the system-policy guard, then, through a runner that
+ * checks for a .env before and after every spawn, the CLI version, a required
+ * ChatGPT sign-in, the fitted host-skill configuration and the tool check for
+ * a model, run with that same configuration.
+ */
+async function openCodexSession({ env, runner, logger, systemConfigFiles, adminSkillsRoot }) {
+  const executable = resolveCodexExecutable(env);
+  const childEnv = codexChildEnv(env);
+  const deadline = Date.now() + codexTimeoutMs(env);
+  await requireNoSystemPolicyConflict(systemConfigFiles);
+  const cwd = await mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-'));
+  const close = async () => {
+    try {
+      await rm(cwd, { recursive: true, force: true });
+    } catch (error) {
+      throw providerError('Codex temporary workspace cleanup failed.', { code: 'WORKSPACE_CLEANUP_FAILED' });
+    }
+  };
+  try {
+    const run = makeRunner({ runner, executable, childEnv, cwd, deadline });
+    const version = await requireVersion(run);
+    await requireChatGptSignIn(run);
+    const skills = fitCodexSkills(await listCodexSkillFiles(childEnv, adminSkillsRoot));
+    if (skills.omitted > 0) {
+      logger.warn(`[Codex] ${skills.omitted} installed skill${skills.omitted === 1 ? '' : 's'} could not be turned off for this call `
+        + '(too many for one command-line argument); a player naming one would bring its text into the turn.');
+    }
+    const check = model => ensureCodexToolCheck({
+      executable,
+      childEnv,
+      version,
+      model,
+      run,
+      makeWorkspace: () => mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-check-')),
+      systemConfigFiles,
+      skillFiles: skills.paths
+    });
+    const fingerprint = () => codexConfigFingerprint(childEnv, systemConfigFiles, skills.paths);
+    return { childEnv, cwd, run, version, skills, check, fingerprint, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+/**
  * Invoke the signed-in Codex CLI as one AIClient transport. Tests inject
  * runner; production uses the process-group runner above.
  */
@@ -1065,33 +1112,10 @@ export async function callCodex({
   systemConfigFiles = SYSTEM_CONFIG_FILES,
   adminSkillsRoot = ADMIN_SKILLS_ROOT
 }) {
-  const executable = resolveCodexExecutable(env);
-  const childEnv = codexChildEnv(env);
-  const deadline = Date.now() + codexTimeoutMs(env);
-  // The .env guard runs before (and after) every spawn: makeRunner.
-  await requireNoSystemPolicyConflict(systemConfigFiles);
-  const cwd = await mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-'));
-  const run = makeRunner({ runner, executable, childEnv, cwd, deadline });
-
+  const session = await openCodexSession({ env, runner, logger, systemConfigFiles, adminSkillsRoot });
+  const { childEnv, cwd, run, skills, fingerprint } = session;
   try {
-    const version = await requireVersion(run);
-    await requireChatGptSignIn(run);
-    const skills = fitCodexSkills(await listCodexSkillFiles(childEnv, adminSkillsRoot));
-    if (skills.omitted > 0) {
-      logger.warn(`[Codex] ${skills.omitted} installed skill${skills.omitted === 1 ? '' : 's'} could not be turned off for this call `
-        + '(too many for one command-line argument); a player naming one would bring its text into the turn.');
-    }
-    const checkNow = () => ensureCodexToolCheck({
-      executable,
-      childEnv,
-      version,
-      model,
-      run,
-      makeWorkspace: () => mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-check-')),
-      systemConfigFiles,
-      skillFiles: skills.paths
-    });
-    let check = await checkNow();
+    let check = await session.check(model);
     const catalogPath = path.join(cwd, CATALOG_FILE);
     await writeFile(catalogPath, check.catalogJson, { mode: 0o600 });
     const accountFiles = describeCodexAccountFiles(await inspectCodexAccountFiles(childEnv, adminSkillsRoot));
@@ -1099,10 +1123,9 @@ export async function callCodex({
     // hst-7: the generation must start on the configuration that was checked.
     // Fingerprint again just before the spawn (checking again once if it
     // moved), and after the run, discarding a reply made while it changed.
-    const fingerprint = () => codexConfigFingerprint(childEnv, systemConfigFiles, skills.paths);
     let before = await fingerprint();
     if (before !== check.fingerprint) {
-      check = await checkNow();
+      check = await session.check(model);
       before = await fingerprint();
       if (before !== check.fingerprint) throw configChanged();
     }
@@ -1118,19 +1141,58 @@ export async function callCodex({
       systemInstruction,
       skillFiles: skills.paths
     }), String(prompt ?? ''));
+    if (await fingerprint() !== before) throw configChanged();
     // hst-10: the run itself enforces the pinned ChatGPT login policy, on a
     // stored check too; its refusal (stderr, no events) is a sign-in error.
-    if (await fingerprint() !== before) throw configChanged();
     if (generated.exitCode !== 0 && !generated.stdout.trim() && /login is required/i.test(generated.stderr)) {
       throw providerError('Codex is not signed in through a ChatGPT subscription.', { code: 'SUBSCRIPTION_AUTH_REQUIRED' });
     }
     return parseCodexGeneration(generated.stdout, generated.exitCode);
   } finally {
-    try {
-      await rm(cwd, { recursive: true, force: true });
-    } catch (error) {
-      throw providerError('Codex temporary workspace cleanup failed.', { code: 'WORKSPACE_CLEANUP_FAILED' });
+    await session.close();
+  }
+}
+
+/**
+ * hst-13: the host check (the plan's phase-2 step). The same session a game
+ * turn opens, then the tool check for each model, never a generation. `ok` is
+ * true only when every guard passed and every model's check passed; a refusal
+ * is reported as the error a turn would get.
+ */
+export async function codexPreflight({
+  models = ['default'],
+  env = process.env,
+  runner = runCodexProcess,
+  logger = console,
+  systemConfigFiles = SYSTEM_CONFIG_FILES,
+  adminSkillsRoot = ADMIN_SKILLS_ROOT
+} = {}) {
+  let session;
+  try {
+    session = await openCodexSession({ env, runner, logger, systemConfigFiles, adminSkillsRoot });
+  } catch (error) {
+    return { ok: false, error: error?.code || 'PREFLIGHT_FAILED', message: error?.message || '', toolChecks: [] };
+  }
+  try {
+    const toolChecks = [];
+    for (const model of models) {
+      try {
+        const check = await session.check(model);
+        toolChecks.push({ requestedModel: selectedModel(model) || 'default', model: check.model, passed: check.passed, tools: check.tools });
+      } catch (error) {
+        toolChecks.push({ requestedModel: selectedModel(model) || 'default', passed: false, error: error?.code || 'TOOL_CHECK_FAILED' });
+      }
     }
+    return {
+      ok: toolChecks.length > 0 && toolChecks.every(check => check.passed),
+      version: session.version,
+      signedIn: true,
+      skillsNotKeptOut: session.skills.omitted,
+      accountFiles: await inspectCodexAccountFiles(session.childEnv, adminSkillsRoot),
+      toolChecks
+    };
+  } finally {
+    await session.close();
   }
 }
 

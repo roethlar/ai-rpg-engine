@@ -843,9 +843,8 @@ replaced); Codex checks beside Claude Code's in `test.js`; README.
 
 C1 and C2 were recorded on codex-cli 0.174.0, while the host's CLI is
 reported as 0.165.0. Before the deployment is offered to players, an agent
-on the host runs the provider's own integration check there: the CLI version,
-`codex login status` with the provider's switches, and the H5 tool check
-for each model the Council roles use. The command runs from the
+on the host runs the provider's own preflight there, for each model the
+Council roles use. The command runs from the
 installed app folder, as the service's account and with the service's
 `HOME`, `PATH` and `CODEX_HOME` (`CODEX_PATH` too if set). It needs no model
 turn: the tool check talks to a loopback endpoint.
@@ -853,53 +852,44 @@ turn: the tool check talks to a loopback endpoint.
 ```bash
 node --input-type=module -e '
 const m = await import("./codex-provider.js");
-const os = await import("node:os"), path = await import("node:path"), fs = await import("node:fs/promises");
-const executable = m.resolveCodexExecutable(), childEnv = m.codexChildEnv();
-const tmp = () => fs.mkdtemp(path.join(os.tmpdir(), "aetheria-codex-check-"));
-const cwd = await tmp();
-const run = (args, stdin = "", wd = cwd) => m.runCodexProcess({ executable, args, stdin, env: childEnv, cwd: wd, timeoutMs: 120000 });
-const v = await run(["--version"]);
-const version = m.parseCodexVersion(v.stdout, v.exitCode);
-console.log("version:", version || "unreadable");
-console.log("sign-in:", JSON.stringify(m.parseCodexLoginStatus(await run(["login", "status", ...m.CODEX_CONFIG_SWITCHES]))));
-for (const model of process.argv.slice(1)) {
-  try {
-    const c = await m.ensureCodexToolCheck({ executable, childEnv, version, model, run, makeWorkspace: tmp });
-    console.log("tool check", model, "->", c.model, c.passed ? "passed" : "FAILED: " + c.tools.join(", "));
-  } catch (e) { console.log("tool check", model, "-> error", e.code || e.message); }
-}
-await fs.rm(cwd, { recursive: true, force: true });
+const report = await m.codexPreflight({ models: process.argv.slice(1) });
+console.log(JSON.stringify(report, null, 2));
+process.exitCode = report.ok ? 0 : 1;
 ' default <each model id the roles use>
 ```
 
-Here (0.174.0, the owner's sign-in) it printed `version: 0.174.0`,
-`sign-in: {"signedIn":true,"authMethod":"chatgpt"}`, and `passed` for
-`default` (as `gpt-6.2-sol`) and `gpt-6.2-astra`.
+`codexPreflight` is the preflight every game turn runs (hst-13). It refuses on
+the same grounds and in the same order: system policy, a `.env` checked
+around every spawn, the version, a required ChatGPT sign-in, and the same
+skill configuration. Then it runs the tool check for each model, and never a
+generation. It exits 0 only when every guard and every check passed.
+
+Here (0.174.0, the owner's sign-in) it reported `ok: true`, version
+`0.174.0`, signed in, and a pass for `default` (as `gpt-6.2-sol`) and
+`gpt-6.2-astra`. With a scratch Codex home holding a `.env` it reported
+`ok: false`, `CODEX_HOME_DOTENV`, and exited 1 before any spawn.
 
 What the results mean:
 
-- **All passed:** the provider is usable there. Record the version and the
+- **`ok: true`:** the provider is usable there. Record the version and the
   results in the host repository.
-- **The sign-in reads `unknown`:** that CLI refused one of the provider's
-  switches. The command behind it, `codex login status`, shows the CLI's own
-  message, and turns would fail with "Codex rejected the provider's
-  configuration". The same holds when a check errors with
-  `TOOL_CHECK_INCONCLUSIVE`, which happens when `codex exec` refuses a switch
-  or a `-c` key under `--strict-config`.
-- **A check `FAILED` with named tools:** that version offers a tool this
-  configuration does not remove.
+- **`error: CONFIG_REJECTED`**, or a check with `error:
+  TOOL_CHECK_INCONCLUSIVE`: that CLI refused one of the provider's switches
+  (`codex login status`, or `codex exec` under `--strict-config`).
+- **A check with `passed: false` and named `tools`:** that version offers a
+  tool this configuration does not remove.
+- **Any other `error`:** the same refusal a turn would get, named by its code
+  (`CODEX_HOME_DOTENV`, `SYSTEM_POLICY_CONFLICT`,
+  `SUBSCRIPTION_AUTH_REQUIRED` …).
 
-In either of the last two cases the provider stays closed for that version
+In the second and third cases the provider stays closed for that version
 (it fails closed by design), and the game can run its roles on other
 providers. There are two ways forward, and the choice is the owner's: move
 the host to a CLI version where the check passes (host work), or amend A5's
 switch set from new C2 evidence recorded for that version. Never drop the
-check.
-
-Two preconditions show up in the same run. The provider refuses while the
-Codex home holds a `.env` file (hst-8), and it reads the sign-in only from the
-file credential store (hst-10), so a sign-in kept in the keyring reads as
-"Not logged in".
+check. In the fourth case, remove the cause the code names. A sign-in kept
+only in the keyring reads as "Not logged in": the provider reads the file
+credential store alone (hst-10).
 
 ## Review
 
@@ -1427,3 +1417,15 @@ read. One commit per item.
     the log, the status row and `/admin`; they stay selectable by mention.
   - **Guard proof:** an inventory of 1,600 long-named skills (over the
     limit) is covered, and three mutations fail it.
+- **hst-13 (L3, HIGH), admitted, fixed.**
+  - **The finding:** the old recipe spawned outside the `.env` guard, did not
+    require the sign-in, and checked without the skill paths.
+  - **Fix:** one shared preflight, `openCodexSession`, used by every turn
+    and by the new `codexPreflight`, which never generates and returns
+    `ok: true` only if a turn would run. The phase-2 recipe now calls it.
+  - **Checks run:** on the real CLI it passes signed in, and fails with
+    `CODEX_HOME_DOTENV` (exit 1, no spawn) with a `.env`.
+  - **Guard proof:** four mutations fail the tests.
+- **Not done:** no live turn was spent (still 3 of 10); stub runs and
+  scratch homes sufficed. The real `/etc` layer was emulated by a user layer
+  where it mattered. Codex's own run of the suite is still outstanding.

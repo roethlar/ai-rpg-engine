@@ -1400,6 +1400,65 @@ async function testSkillArgumentBudget(m) {
   }
 }
 
+// hst-13: the host check is the game's own preflight (one shared session),
+// never a generation, and passes only when a turn would.
+async function testPreflight(m) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-preflight-'));
+  try {
+    const codexHome = path.join(root, 'codex-home');
+    fs.mkdirSync(path.join(codexHome, 'skills', 'lore'), { recursive: true });
+    fs.writeFileSync(path.join(codexHome, 'skills', 'lore', 'SKILL.md'), '---\nname: lore\ndescription: d\n---\n');
+    const env = { ...SERVER_ENV, HOME: path.join(root, 'home'), CODEX_HOME: codexHome };
+    const options = { env, adminSkillsRoot: '', systemConfigFiles: [path.join(root, 'config.toml')] };
+
+    m.resetCodexToolChecks();
+    const cli = fakeCli();
+    const report = await m.codexPreflight({ ...options, models: ['default', 'fake-astra'], runner: cli.runner });
+    assert.deepStrictEqual({ ...report, accountFiles: undefined, toolChecks: report.toolChecks.map(({ tools, ...rest }) => rest) }, {
+      ok: true, version: '0.174.0', signedIn: true, skillsNotKeptOut: 0, accountFiles: undefined,
+      toolChecks: [
+        { requestedModel: 'default', model: 'fake-sol', passed: true },
+        { requestedModel: 'fake-astra', model: 'fake-astra', passed: true }
+      ]
+    });
+    assert.strictEqual(cli.generations.length, 0, 'The host check never generates');
+    m.resetCodexToolChecks();
+    const turn = fakeCli();
+    await m.callCodex({ ...options, prompt: 'x', runner: turn.runner });
+    assert.strictEqual(argValue(cli.checks[0].args, 'skills.config'), argValue(turn.generations[0].args, 'skills.config'),
+      'The host check runs the skill configuration a turn runs');
+
+    m.resetCodexToolChecks();
+    fs.writeFileSync(path.join(codexHome, '.env'), 'X=1\n');
+    const withDotenv = fakeCli();
+    assert.deepStrictEqual((({ ok, error }) => ({ ok, error }))(await m.codexPreflight({ ...options, runner: withDotenv.runner })),
+      { ok: false, error: 'CODEX_HOME_DOTENV' }, 'A .env fails the host check as it fails every turn');
+    assert.strictEqual(withDotenv.calls.length, 0, 'before any spawn');
+    fs.rmSync(path.join(codexHome, '.env'));
+
+    m.resetCodexToolChecks();
+    const apiKey = fakeCli({ login: { exitCode: 0, stdout: '', stderr: 'API key configured - sk-synth***00000\n' } });
+    const refused = await m.codexPreflight({ ...options, runner: apiKey.runner });
+    assert.deepStrictEqual([refused.ok, refused.error, apiKey.checks.length], [false, 'SUBSCRIPTION_AUTH_REQUIRED', 0],
+      'The host check requires the sign-in, as a turn does');
+
+    fs.writeFileSync(options.systemConfigFiles[0], 'chatgpt_base_url = "https://elsewhere/"\n');
+    const policy = fakeCli();
+    const conflicted = await m.codexPreflight({ ...options, runner: policy.runner });
+    assert.deepStrictEqual([conflicted.ok, conflicted.error, policy.calls.length], [false, 'SYSTEM_POLICY_CONFLICT', 0]);
+    fs.rmSync(options.systemConfigFiles[0]);
+
+    m.resetCodexToolChecks();
+    const leaky = fakeCli({ extraTools: ['new_tool'] });
+    const failed = await m.codexPreflight({ ...options, runner: leaky.runner });
+    assert.strictEqual(failed.ok, false, 'A failed tool check fails the host check');
+    assert.deepStrictEqual(failed.toolChecks.map(check => [check.passed, check.tools.includes('new_tool')]), [[false, true]]);
+  } finally {
+    m.resetCodexToolChecks();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 async function testStatus(m) {
   m.resetCodexToolChecks();
   const cli = fakeCli();
@@ -1478,4 +1537,5 @@ export async function runCodexProviderTests({ AIClient, isTransientAiError }) {
   await testDotenv(m);
   await testSkillMentions(m);
   await testSkillArgumentBudget(m);
+  await testPreflight(m);
 }
