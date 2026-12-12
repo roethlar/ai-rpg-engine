@@ -4,7 +4,7 @@
 provider the effective configuration chose, so a system-selected provider with its own credential
 could receive the player's turn.
 
-**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); held: a design question is with the owner (see the plan's Review)
+**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); its residual is hst-15, an accepted residual under H7
 
 **Branch**: `master` (one finding per commit)
 
@@ -86,3 +86,8 @@ Reviewer: codex / gpt-6.2-astra / xhigh / not stated — `codereview` confirmati
 `e6360a1..542376b`, reviewed SHA `542376b863be3014298e54c7dd9a903aae6213d7`, 2026-12-12
 18:44:20–18:51:26 UTC, dispatched by the orchestrating session. Codex's finding L1, citing
 `rust-v0.165.0`.
+
+## Under H7 (2026-12-12)
+
+The residual is hst-15, the legacy managed file's base URL: an accepted residual (machine-wide
+managed settings).

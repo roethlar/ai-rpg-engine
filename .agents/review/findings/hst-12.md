@@ -4,7 +4,7 @@
 login does not match the effective login policy. With the account's own Codex home that is the
 owner's sign-in.
 
-**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); held: a design question is with the owner (see the plan's Review)
+**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); its residuals are hst-16 and hst-17, handled under H7
 
 **Branch**: `master` (one finding per commit)
 
@@ -88,3 +88,8 @@ Reviewer: codex / gpt-6.2-astra / xhigh / not stated — as in `hst-11`. Codex's
 second suggestion was adopted: verify the effective exec policy before starting a process that can
 remove credentials. The policy is pinned and checked first, and admin policies are refused, not
 overridden.
+
+## Under H7 (2026-12-12)
+
+The residuals are hst-16 (the policy matcher's misses are accepted; the matcher is kept) and hst-17 (an
+accepted residual).

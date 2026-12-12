@@ -4,7 +4,7 @@
 private operating instructions) into the model's context, where narration can repeat them, even
 with no tool offered.
 
-**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); held: a design question is with the owner (see the plan's Review)
+**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); its residual is hst-18, handled under H7
 
 **Branch**: `master` (one finding per commit)
 
@@ -108,3 +108,8 @@ bundled `.system` set while `skills.bundled.enabled=false`.
 **Test:** a skill five levels down, and one placed after 2,500 entries, are both turned off, and
 mentioning them brings in no body. Restoring either old limit fails it. (The fake now also makes
 the bundled-skills switch visible in behaviour, not only in the argv.)
+
+## Under H7 (2026-12-12)
+
+The residual is hst-18: its hidden-folder half is fixed, and a skill installed during a cold probe is
+an accepted residual.

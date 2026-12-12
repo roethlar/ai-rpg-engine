@@ -1592,3 +1592,38 @@ implementing agent decided each item on evidence, without live turns (still
   stays: under H7 a `.env` in the owner's own Codex home makes Codex
   unavailable until it moves, which is how H7's "API-key and endpoint
   variables removed" holds without reading the file.
+- **Accepted residuals, not fixed** (each finding records its reason). Each
+  asks for guarding beyond the Claude Code provider's, which reads Claude
+  Code's managed and server-managed settings whatever its switches say:
+  - hst-15 (and hst-11's residual): the legacy `managed_config.toml`
+    outranks the pins. Machine-wide managed settings.
+  - hst-17 (and part of hst-12's residual): a machine-wide file edited
+    mid-call, or a cloud bundle nulling the digest.
+  - hst-7's residual: a root-owned file changed between the last fingerprint
+    and the CLI's load; the cloud-bundle cache.
+  - hst-10's residual: the `chatgpt` policy also admits the account's own
+    personal-access-token and agent-identity ChatGPT logins (assumed to draw
+    on the plan, not API billing; not verified).
+  - hst-16's misses: a respelled key in a machine-wide file.
+  - hst-20: the fitting cost of large skill inventories, a cost of the built
+    exclusions rather than a gap.
+  - hst-18's other half and hst-8's late `.env`: the owner's own files
+    changing between check and turn.
+  - Enterprise cloud bundles in general (the two-rules assessment's point 2).
+- **Kept, not removed.** No check is broken. One refuses wrongly in narrow
+  cases: hst-16's text matcher refuses an inline comment that names a key, or
+  a requirement that agrees with the pins. It is kept because those cases
+  need a deliberately written machine-wide Codex file, the refusal names it,
+  and under H7 the login it protects is the owner's own. A judgment call,
+  flagged to the orchestrating session; removal would also fit H7. Kept with
+  a consequence under H7: the `.env` refusal (hst-8). A `.env` in the
+  owner's own Codex home makes Codex unavailable until it moves. Removed:
+  nothing.
+- **Parity not reachable within H7: hst-22 (MEDIUM, open).** The account's
+  own `AGENTS.md` (or `AGENTS.override.md`) in the Codex home reaches every
+  Codex turn. Claude Code's `--setting-sources ''` keeps its CLAUDE.md out,
+  but Codex has no switch for this (0.165.0 source; 0.174.0 with the stub).
+  The README's earlier remedy, a Codex home of the service's own, is what H7
+  rules out. The notice (hst-4) stays. Recommended: accept it as the owner's
+  own file, sent to the owner's own subscription. That needs a ruling,
+  because H7's parity does not allow it otherwise.

@@ -3,7 +3,7 @@
 **Severity**: HIGH — the subscription-only rule could be checked against one store and a turn run on
 another: refused despite a valid sign-in, or run on an API-key login after the ChatGPT check passed.
 
-**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); held: a design question is with the owner (see the plan's Review)
+**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); its residual is an accepted residual under H7 (not fixed)
 
 **Branch**: `master` (one finding per commit)
 
@@ -97,3 +97,10 @@ different process with a different provider from the generation's.
 generation's own run is refused with no probe in that call, and its argv carries both pins.
 Overriding the pin in the generation's argv, or dropping the mapping, fails it. The keyring-only
 consequence stands.
+
+## Under H7 (2026-12-12)
+
+Accepted residual. The `chatgpt` login policy also admits the ChatGPT account's personal-access-token
+and agent-identity logins. They are the account's own ChatGPT sign-ins, not API keys. So they meet
+H7's "signed in with a subscription" as Claude Code's check does: that check accepts any `claude.ai`
+login. Assumption, not verified: such logins draw on the ChatGPT plan, not API billing.

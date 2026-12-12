@@ -1,8 +1,8 @@
 # hst-16: Policy is matched as text, not parsed as TOML (Codex's M2)
 
-**Severity**: HIGH (as raised by the reviewer; not yet triaged)
+**Severity**: HIGH (as raised by the reviewer); its misses accepted under H7: machine-wide settings
 
-**Status**: Held, not triaged: a design question is with the owner. The orchestrating session is asking whether the Codex child gets a home of its own and Codex turns are refused while the host has any system Codex configuration; if so, this finding is expected to stop applying.
+**Status**: Under H7: the misses are accepted residuals, and the matcher is kept with its narrow false refusals (flagged to the orchestrating session); not fixed
 
 **Branch**: — (no work yet)
 
@@ -19,3 +19,17 @@ A quoted workspace restriction reaches `exec`'s workspace enforcement, which rem
 ## Reviewer comments
 
 Reviewer: codex / gpt-6.2-astra / xhigh / not stated — `codereview` second confirmation, read-only, over `542376b..dd708cf`, reviewed SHA `dd708cf030a8b210b0f01d909ee7b9bb54091e9e`, 2026-12-12 19:29:56–19:39:16 UTC, dispatched by the orchestrating session; citations pinned to `rust-v0.165.0`. It ran neither the suite nor `codex`.
+
+## Under H7 (2026-12-12)
+
+- **Misses: accepted residual.** A quoted or otherwise respelled key in `/etc/codex/` slips past
+  the text match. Such a file is machine-wide, and H7 accepts machine-wide settings; the Claude Code
+  provider checks none.
+- **False refusals: the check is kept.** By the code, an inline comment that names a key, or a
+  requirement that agrees with the pins (for example `allowed_login_methods = ["chatgpt"]`), refuses
+  every Codex turn. H7 allows removing a check that refuses wrongly; it does not require it. The
+  check is kept for two reasons. First, these refusals need a machine-wide Codex file that names
+  these keys, which an operator writes deliberately, and the refusal names the file and key (never
+  the value). Second, under H7 the stored login it protects (hst-12: a mismatched policy makes
+  `exec` delete it) is the owner's own. A judgment call, flagged: removing the matcher would also be
+  consistent with H7.

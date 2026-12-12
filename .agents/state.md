@@ -67,9 +67,21 @@ to `docs/history/state-archive.md`.
   Claude Code provider's is an accepted residual; where Codex is less isolated, the gap is fixed
   in the smallest way.
 
-  Next: the implementing agent applies H7 to the held findings, one commit each, then Fable and
-  Codex re-review. Then phase 2, which includes running `codexPreflight` on the host's own CLI
-  (0.165.0) before players use it.
+  H7 applied by the implementing agent, all local and not re-reviewed (the plan's Review, "H7
+  applied to the held findings"):
+  - Fixed, being gaps against Claude Code: hst-21 (`project_root_markers=[]`); hst-18's
+    hidden-folder half; hst-8's unset-home residual.
+  - Accepted residuals, not fixed: hst-15, hst-17, hst-20, and the residuals of hst-7, hst-10 and
+    hst-11.
+  - hst-16: its misses accepted, its matcher kept despite narrow false refusals (a flagged judgment
+    call).
+  - Removed: nothing.
+  - Open: hst-22, the account's own `AGENTS.md` reaching every Codex turn with no switch to stop
+    it; it needs a ruling.
+
+  Next: Fable and Codex re-review, and the orchestrating session takes hst-22 to the owner. Then
+  phase 2, which includes running `codexPreflight` on the host's own CLI (0.165.0) before players
+  use it.
   The 2026-12-12 decision records the key-rights auth workstream as
   next. The host side lives in the owner's private host-configuration repository, never here
   (public mirror). Hosting does not make the game shipped or validated. Open item, not hosting

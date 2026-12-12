@@ -6,18 +6,19 @@ Per-finding detail: see `.agents/review/findings/<id>.md`.
 ## Codereview — Codex's second confirmation of the provider fixes (2026-12-12)
 
 Codex (`gpt-6.2-astra`, xhigh) over `542376b..dd708cf`: not acceptable. It closed hst-13 (for the recipe bypass)
-and hst-14 (for the per-argument failure); it found hst-7 to hst-12 partly closed (now held). Provenance,
+and hst-14 (for the per-argument failure); it found hst-7 to hst-12 partly closed (held, then handled under the owner's H7 ruling). Provenance,
 dispositions and the assessment of the owner's question are in `.agents/review/production-hosting-plan.md`, Review.
 
 | ID | Severity | Impact (one line) | Status | Branch | Reviewer |
 |---|---|---|---|---|---|
-| hst-15 | HIGH | The legacy managed layer can redirect authenticated generation | `[ ]` held: a design question is with the owner | none | codex/gpt-6.2-astra/xhigh |
-| hst-16 | HIGH | Policy is matched as text, not parsed as TOML | `[ ]` held: a design question is with the owner | none | codex/gpt-6.2-astra/xhigh |
-| hst-17 | HIGH | A changed configuration can become the baseline without the policy guard | `[ ]` held: a design question is with the owner | none | codex/gpt-6.2-astra/xhigh |
+| hst-15 | HIGH | The legacy managed layer can redirect authenticated generation | `[x]` accepted residual under H7 (machine-wide managed settings); not fixed | none | codex/gpt-6.2-astra/xhigh |
+| hst-16 | HIGH | Policy is matched as text, not parsed as TOML | `[x]` under H7: misses accepted; matcher kept with its narrow false refusals (flagged); not fixed | none | codex/gpt-6.2-astra/xhigh |
+| hst-17 | HIGH | A changed configuration can become the baseline without the policy guard | `[x]` accepted residual under H7 (machine-wide change mid-call, cloud bundles); not fixed | none | codex/gpt-6.2-astra/xhigh |
 | hst-18 | HIGH | A selectable skill can escape both the exclusions and the omission count | `[~]` hidden-folder half fixed under H7; the install-during-probe half an accepted residual; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-19 | MEDIUM | The host check gave all models one game turn's deadline | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
-| hst-20 | MEDIUM | Large skill inventories block the event loop | `[ ]` held: a design question is with the owner | none | codex/gpt-6.2-astra/xhigh |
+| hst-20 | MEDIUM | Large skill inventories block the event loop | `[x]` accepted residual under H7 (a cost of the built exclusions); not fixed | none | codex/gpt-6.2-astra/xhigh |
 | hst-21 | HIGH | Skills above the working folder (under `/tmp`) reach game turns | `[~]` fixed under H7 (Claude Code is not exposed); not re-reviewed | `master` | implementing agent |
+| hst-22 | MEDIUM | Under H7 the account's AGENTS.md reaches every Codex turn; no switch keeps it out | `[ ]` open: no fix within H7; asked of the orchestrating session | none | implementing agent |
 
 ## Codereview — Codex over the hosting work, A0–A5 (2026-12-12)
 
@@ -28,12 +29,12 @@ Review.
 | ID | Severity | Impact (one line) | Status | Branch | Reviewer |
 |---|---|---|---|---|---|
 | hst-6 | HIGH | The tool check hid `image_gen`, which the real ChatGPT provider offers | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
-| hst-7 | HIGH | A stored tool-check pass outlives a change to the system configuration the CLI loads | `[ ]` partly closed by Codex's second confirmation; held: a design question is with the owner | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-7 | HIGH | A stored tool-check pass outlives a change to the system configuration the CLI loads | `[x]` partly closed by Codex's second confirmation; residual accepted under H7 | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-8 | HIGH | The native CLI loads the Codex home's `.env` past the provider's environment filter | `[~]` partly closed by Codex's second confirmation; under H7 the unset-home residual is fixed, the late-`.env` one accepted; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
-| hst-9 | HIGH | A player's `$name` can pull an installed skill's whole SKILL.md into the turn | `[ ]` partly closed by Codex's second confirmation; held: a design question is with the owner | `master` | codex/gpt-6.2-astra/xhigh |
-| hst-10 | HIGH | The sign-in check and the generation could read different credential stores | `[ ]` partly closed by Codex's second confirmation; held: a design question is with the owner | `master` | codex/gpt-6.2-astra/xhigh |
-| hst-11 | HIGH | A passing subscription check could send the game turn through another provider | `[ ]` partly closed by Codex's second confirmation; held: a design question is with the owner | `master` | codex/gpt-6.2-astra/xhigh |
-| hst-12 | HIGH | An inherited login policy could make a run delete the account's stored login | `[ ]` partly closed by Codex's second confirmation; held: a design question is with the owner | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-9 | HIGH | A player's `$name` can pull an installed skill's whole SKILL.md into the turn | `[~]` partly closed by Codex's second confirmation; residual is hst-18 (half fixed, half accepted under H7) | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-10 | HIGH | The sign-in check and the generation could read different credential stores | `[x]` partly closed by Codex's second confirmation; residual accepted under H7 | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-11 | HIGH | A passing subscription check could send the game turn through another provider | `[x]` partly closed by Codex's second confirmation; residual is hst-15, accepted under H7 | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-12 | HIGH | An inherited login policy could make a run delete the account's stored login | `[x]` partly closed by Codex's second confirmation; residuals are hst-16 and hst-17, handled under H7 | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-13 | HIGH | The documented host check bypassed the guards and could certify an unusable deployment | `[x]` closed by Codex's second confirmation, for the recipe bypass | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-14 | MEDIUM | A large skill installation could refuse every turn on Linux (`E2BIG`) | `[x]` closed by Codex's second confirmation, for the per-argument failure | `master` | codex/gpt-6.2-astra/xhigh |
 

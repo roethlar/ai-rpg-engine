@@ -3,7 +3,7 @@
 **Severity**: HIGH — after a pass, a change to the system configuration could add a tool to every
 later turn while the provider (and `/admin`) kept reporting the pass, breaking H5.
 
-**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); held: a design question is with the owner (see the plan's Review)
+**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); its residual is an accepted residual under H7 (not fixed)
 
 **Branch**: `master` (one finding per commit)
 
@@ -108,3 +108,12 @@ of the three checks fails the tests.
 at start-up. Codex offers no way to pin its system layer, and its loader's `system_config_path`
 override is internal. With a managed cloud bundle (no fingerprint) every call is checked afresh,
 but no change during the call can be detected.
+
+## Under H7 (2026-12-12)
+
+Accepted residual. What remains: the last fingerprint precedes the CLI's own load of the system
+files, so a root-owned file changed in that instant is not seen; and an enterprise plan's cloud
+bundle cache nulls the local digest. H7 accepts both: machine-wide settings changing between check
+and turn, and enterprise cloud bundles. The Claude Code provider guards neither; Claude Code reads
+its managed and server-managed settings whatever its switches say. The fingerprint and its
+re-checks stay, as built.

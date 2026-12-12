@@ -129,21 +129,35 @@ also runs in its read-only sandbox, with no session files, and finds no project 
 fresh working folder (`project_root_markers` is empty). In `/admin` the Codex row reports
 install, sign-in and tool-check status without a generation.
 
+Codex runs on the server account's own Codex install and sign-in, the way the Claude Code provider
+runs Claude Code. It is kept apart by the same means: the CLI's own switches, provider variables
+removed, a fresh working folder, one turn with no session saved, and a subscription sign-in check.
+`CODEX_HOME` is passed on if set, but no separate Codex home is needed. `codex login status` and
+`codex debug models` have no `--ignore-user-config`, so they read the account's `config.toml`; game
+turns do not.
+
 Some of the account's own Codex setup still reaches every game turn. Codex sends the model the
 `AGENTS.override.md` (or else the `AGENTS.md`) in the account's Codex home (`CODEX_HOME`, by default
-`~/.codex`). The provider does not refuse turns for this. It names the file (never its contents) on
-the Codex row in `/admin` and in one server-log line per Codex call. Installed skills are kept
-out: the provider turns off the skills list, the CLI's bundled skills, and each skill found in the
-Codex home, in `~/.agents/skills` and in the system's admin skills, one by one by path. Without
-that, a player's text naming a skill as `$name` would bring the skill's whole `SKILL.md` into the
-turn. The list travels as one command-line argument, which Linux caps at 128 KiB, so only as many
-skills as fit (about 120 KB of paths) are turned off. `/admin` and the server log name how many
-could not be. Keep the number of installed skills modest. To keep the account's coding-agent setup out of the game, give the service a Codex home of
-its own: an empty folder owned by the service's account, signed in once as that account with
-`CODEX_HOME=<that folder> codex login`, and `CODEX_HOME=<that folder>` in the service's
-environment, which the provider passes on. That keeps out the account's instructions and its
-`config.toml`, which `codex login status` and `codex debug models` read because they have no
-`--ignore-user-config`.
+`~/.codex`). Unlike Claude Code, which `--setting-sources ''` keeps from reading the account's
+CLAUDE.md, Codex has no switch that keeps it out. The provider does not refuse turns for this. It
+names the file (never its contents) on the Codex row in `/admin` and in one server-log line per
+Codex call. Installed skills are kept out: the provider turns off the skills list, the CLI's bundled
+skills, and each skill found in the Codex home, in `~/.agents/skills` and in the system's admin
+skills, one by one by path. Like the CLI, it never looks inside hidden folders. Without that, a
+player's text naming a skill as `$name` would bring the skill's whole `SKILL.md` into the turn. The
+list travels as one command-line argument, which Linux caps at 128 KiB, so only as many skills as
+fit (about 120 KB of paths) are turned off. `/admin` and the server log name how many could not be.
+Keep the number of installed skills modest: the list is fitted on every turn, and fitting slows
+down near that cap.
+
+As with Claude Code, the provider does not guard against some things outside the game's control:
+- machine-wide Codex settings (`/etc/codex/`), beyond the specific refusals above, including the
+  legacy `managed_config.toml`, which outranks the provider's command-line pins;
+- an enterprise or education plan's cloud configuration bundle;
+- the account's own Codex files changing between the provider's checks and the CLI's start (a
+  `.env`, a skill or a configuration file appearing mid-turn).
+
+Anyone who can change those already controls the machine, the account or the plan.
 
 **Fallback tier**: transient provider errors (overload, rate limit, timeout) retry once, then fail
 over per-call to the fallback assigned to that Council role. A blank stored fallback retains the
