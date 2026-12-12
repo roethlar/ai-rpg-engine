@@ -271,14 +271,19 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   <file>"`). Check a restore offline, before anything starts on it (a
   start would create a missing database and run migrations, and a running
   copy listens on every address and holds the restored provider settings):
-  restore into a new folder; require the database and every media path to
+  restore into a new folder; how the database is checked depends on how it
+  was backed up — a physical copy of the stopped database (with its `-wal`
+  file, if any) is compared file by file with the inventory taken then,
+  while a `sqlite3 ".backup"` output (which folds the WAL into one file, so
+  its bytes differ from the source) is compared with the checksum of that
+  output file, recorded when it was written; then require the database and every media path to
   resolve (after following links) inside that folder, so nothing is read
   from the live data; confirm the backup tool's own content
   verification passed, and compare the restored media with an inventory
   made at backup time from the stopped source or its snapshot (relative
-  paths and checksums of the database with its `-wal` file, and of
-  everything under `audio/` and `images/`; an empty media inventory must
-  match an empty restore), because a narration folder left
+  paths and checksums of everything under `audio/` and `images/`, and of
+  the database as described above; an empty media inventory must match an
+  empty restore), because a narration folder left
   out of the backup altogether leaves no manifest to notice it by; open the restored database read-only and require
   `PRAGMA integrity_check` to say `ok` and the `campaigns`, `turns` and
   `server_settings` tables to exist and read; compare campaign and turn
@@ -301,15 +306,22 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   database or an unmounted data folder stops the service instead of
   starting an empty game (an initialized game with no campaigns stays
   valid); a generic systemd unit example whose `WorkingDirectory` is the
-  app folder, whose command is `node server.js`, which pins `RPG_DB_PATH`
-  in `Environment=`, refuses to start without that database and its game
+  app folder, whose command is `node server.js`, which sets `RPG_DB_PATH`
+  in `Environment=` and, because `EnvironmentFile=` overrides
+  `Environment=`, checks before each start that the value the service
+  really gets is that absolute path
+  (`ExecStartPre=/bin/sh -c 'test "$$RPG_DB_PATH" = <path>'`; a settings
+  file naming another path then fails the start instead of opening an
+  empty game there), refuses to start without that database and its game
   schema, before the app's own start-up migrations can create one
   (`ExecStartPre=/usr/bin/test -s <path>`, then a read of the `campaigns`
   table, for example `ExecStartPre=/usr/bin/sqlite3 <path> "SELECT 1 FROM
-  campaigns LIMIT 1;"` or the same query through `node:sqlite`), refuses to start unless the
-  app's `data` resolves to the persistent data folder when it is a link
-  (narration and images are written under `data/` whatever `RPG_DB_PATH`
-  says), and, when the data lives on another mount, declares
+  campaigns LIMIT 1;"` or the same query through `node:sqlite`), and, when
+  media live outside the app folder, refuses to start unless the app's
+  `data` exists and resolves to that persistent folder (a missing link, or
+  a plain folder in its place, fails: narration and images are written
+  under `data/` whatever `RPG_DB_PATH` says, and the app creates missing
+  folders), and, when the data lives on another mount, declares
   `RequiresMountsFor=<data folder>`.
 - Rewrite "Using Local Models (Ollama Configuration)": the server, not the
   browser, calls Ollama (no CORS setting needed); configure providers in
@@ -536,3 +548,17 @@ approval of the plan is what approves them.
   committed changes; MEDIUM: route tests never run the default probe;
   HIGH: open-mode tests miss the existing admin denial) — admitted and
   repaired.
+- Tenth pass, openreview codex (`gpt-6.2-astra` @ xhigh, as above) over
+  `24f32fb244fbe65b6a8f2dc7e9b4d0687dccfcb5..15c4611d510bb11d7e97b02092a1296e993b5043`:
+  acceptable_with_changes; 2026-12-12 02:08:17–02:11:46 UTC; resolved model
+  not reported; capability proof succeeded; every command a read. Its
+  approach judgment: "The native deployment, private host configuration and
+  bounded health check fit the goal." Material changes, all adopted: (1)
+  the pre-start check compares the effective `RPG_DB_PATH` with the
+  managed path, since `EnvironmentFile=` overrides `Environment=` — A2;
+  (2) external media checked on every start, a missing link or a plain
+  folder failing — A2; (3) distinct restore checks for a physical copy and
+  a `.backup` output — A2. Findings: three (HIGH: the unit could check one
+  database and start on another; HIGH: a missing media link sends new files
+  into the release; MEDIUM: the drill could reject a valid `.backup`) —
+  admitted and repaired.
