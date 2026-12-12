@@ -3,9 +3,9 @@
 **Status (2026-12-12).** Drafted on the owner's request to run this app as a
 supervised, always-on service on one of the owner's own servers and list it in
 the owner's home portal. Planning only: no code in this plan is approved. The
-owner ruled H1, H3 and H4 on 2026-12-12 (below, with their wording); H2 and
-the new H5 are pending; then the owner's go. Revised after ten Codex review
-passes; the record and its provenance are at the end.
+owner ruled H1, H3 and H4 on 2026-12-12 (below, with their wording); H2,
+H5 and H6 are pending; then the owner's go. Reviewed in eleven Codex passes without
+consensus (the last revision unreviewed); the record and its provenance are at the end.
 
 **Where the host side lives.** Choosing the server, its account, service unit,
 data location, backups, upgrade scripts, root steps and the portal entry is
@@ -90,6 +90,18 @@ Pending (ask one at a time):
   any file the account can read can reach the table; of (b): an evidence
   gate and a little more code, and Codex then answers like the other
   providers. Recommendation: (b).
+- **H6 — Whose turns may run on the owner's subscriptions.** Context: a
+  seat player's turns reach the same server AI configuration as the host's
+  (`server.js` turn route), so with Claude Code or Codex assigned to a
+  Council role, or as a role's fallback, another person's play runs on the
+  owner's personal subscription. Whether the vendors' terms allow that is
+  not established here. Options: (a) any turn may use them (no code
+  change); (b) seat turns may use only providers that are not personal
+  subscriptions (Ollama, or an API key), checked per call including on
+  fallback; (c) decide later, before a second person plays. Consequence of
+  (b): code in the routing and a setting; of (c): nothing now, and the
+  question returns with the remote playtest. Recommendation: (c) — the
+  owner is the only player for now; ask again before anyone else plays.
 
 ## Facts (from the code at `24f32fb`)
 
@@ -400,41 +412,57 @@ Not to be built. The design reviewed before the ruling, kept for the record:
 
 - Provider id `codex`, beside `claude-code` in `AI_PROVIDERS`, the admin
   provider table and the registry; no API-key field. New module
-  `codex-provider.js`, modelled on `claude-code-provider.js`: spawn
-  `CODEX_PATH` (absolute) or `codex`, no shell, in a fresh `mkdtemp`
-  folder, with `OPENAI_API_KEY`, `CODEX_API_KEY` and `OPENAI_BASE_URL`
-  removed from the child's environment (so the subscription sign-in is
-  used and nothing is billed to a key); argv `exec --json --ephemeral
+  `codex-provider.js`, modelled on `claude-code-provider.js`.
+- The child: `CODEX_PATH` (absolute) or `codex`, no shell, in its own
+  process group, in a fresh `mkdtemp` folder; an explicit environment, not
+  the server's (`HOME`, `PATH`, `LANG`, and `CODEX_HOME` only if set), so no
+  `OPENAI_API_KEY`, `CODEX_API_KEY`, `CODEX_ACCESS_TOKEN`, `OPENAI_BASE_URL`
+  or other credential or provider variable reaches it; `--ignore-user-config`
+  (no account-level settings or MCP servers), `exec --json --ephemeral
   --skip-git-repo-check --sandbox read-only -C <tmp> [-m <model>] -`, plus
-  H5's tool override when H5 = (b); the system instruction and the prompt
-  go on stdin as one text; stdout capped at 4 MiB; the same timeout bounds
-  as Claude Code (`CODEX_TIMEOUT_MS`, default 240 s).
-- Reply: the text of the last `item.completed` event whose item `type` is
-  `agent_message` in the JSON event stream; a `turn.failed` or `error`
-  event, no agent message, a non-zero exit, or an output-limit hit is an
-  error with no raw output in its message. Which failures are transient
-  (retried once, then the role's fallback, per the 2026-07-03 decision) is
-  set from evidence C1: timeouts, and usage-limit and server errors if the
-  stream marks them.
+  H5's tool override when H5 = (b). The Council role's system instruction
+  goes through Codex's developer-instruction channel (the configuration key
+  established in C1), the prompt on stdin, so player text never carries the
+  role's priority. Output capped at 4 MiB; `CODEX_TIMEOUT_MS` (default
+  240 s) kills the whole process group (the npm launcher starts a native
+  binary), and the call is retried only after the group is gone.
+- Reply: success requires the terminal `turn.completed` event and exit
+  status 0; the reply is the last `agent_message` item before it (an
+  earlier one may be a preamble). `turn.failed`, a missing terminal event,
+  a non-zero exit or the output limit is an error with no raw output in its
+  message; `error` events that the stream later recovers from (reconnects)
+  are not. Transient classes (retried once, then the role's fallback, per
+  the 2026-07-03 decision): timeouts, and what C1's recorded streams show
+  for usage limits and server errors.
 - Sign-in before each generation and in the admin status row (no
-  generation): `codex --version`, then `codex login status`, which must
-  report a ChatGPT sign-in; an API-key sign-in or none is refused, with the
-  same safe status fields as the Claude Code row.
-- Evidence gates, recorded in this plan before code: C1 — on the
-  installed Codex version, with a disposable prompt and no game data:
-  the `--json` event shapes for success, a failed turn and a usage limit,
-  and the `codex login status` output for a ChatGPT sign-in, an API key
-  and none; C2 (H5 = (b) only) — the override that leaves no tool for the
-  model, shown by the stream listing no tool call and the model's own
-  account of its tools. Both cost the owner's Codex allowance a few turns;
-  they are agent-run model calls, so per the 2026-09-08 decision their
-  scope (these prompts, at most ten turns) needs the owner's go first.
-- Tests (injected runner, as for Claude Code): argv and environment
-  (keys stripped, no shell, the temp folder removed afterwards, H5's
-  override present when chosen); reply extraction from captured C1 streams;
-  each failure path; the output cap; the timeout; the sign-in refusals;
-  the admin status row; a role configured with `codex` routes through it
-  and falls back on a transient error. Bite proof for each guard.
+  generation), in the same explicit environment and configuration as the
+  generation: `codex --version`, then `codex login status`, which must
+  report a ChatGPT sign-in; an API-key sign-in or none is refused.
+- H5 = (b): the provider is available only after a tool check for the
+  exact CLI version and model passes — the model-visible tool list, read
+  from what the CLI sends the model (not from a prompt's answer), is empty;
+  the result is stored with the CLI version and the configuration hash, and
+  a changed CLI, model or configuration makes the provider unavailable until
+  the check passes again.
+- Evidence gates, recorded in this plan before code: C1 — recorded
+  `--json` streams for success, a failed turn and a reconnect, the
+  developer-instruction key, and `codex login status` for a ChatGPT
+  sign-in, an API key and none (a usage-limit stream is captured only if
+  one occurs; otherwise its handling follows the documented shape and is
+  tested from a synthetic fixture); C2 (H5 = (b)) — the tool-list check
+  above on the installed version. C1 and C2 cost a few turns of the owner's
+  Codex allowance; they are agent-run model calls, so per the 2026-09-08
+  decision their scope (these prompts, at most ten turns) needs the
+  owner's go first. All failure-path tests use recorded or synthetic
+  streams, never live calls.
+- Tests (injected runner): argv, environment (only the allowed names) and
+  configuration; the process group killed on timeout before a retry; reply
+  extraction from the recorded streams (preamble then answer; recovered
+  reconnect; missing terminal event); each failure path; the output cap; the
+  sign-in refusals; the tool-check gate (unavailable before a pass, after a
+  version change, after a configuration change); the admin status row; a
+  role configured with `codex` routes through it and falls back on a
+  transient error. Bite proof for each guard.
 - Verify: `node test.js`; README (A2's provider section) gains Codex.
 
 ## Records
@@ -621,3 +649,27 @@ approval of the plan is what approves them.
   database and start on another; HIGH: a missing media link sends new files
   into the release; MEDIUM: the drill could reject a valid `.backup`) —
   admitted and repaired.
+- Eleventh pass, openreview codex (`gpt-6.2-astra` @ xhigh, as above) over
+  `24f32fb244fbe65b6a8f2dc7e9b4d0687dccfcb5..38adf9da20dae55ccdb66be3b628a8f6621ad9d2`
+  (the first pass to see the owner's rulings and slice A5):
+  acceptable_with_changes; 2026-12-12 02:41:36–02:44:18 UTC; resolved model
+  not reported; capability proof succeeded; every command a read. Its
+  approach judgment: "The hosting design fits the goal." Material changes,
+  all on the new Codex slice: (1) when a seat's turn may use the owner's
+  subscription — not decided here: it is a question of scope the owner has
+  not ruled on, so it became decision H6 (recommendation: decide before a
+  second person plays); (2) the tool list checked directly, per CLI
+  version, the provider unavailable otherwise — adopted in A5; (3) an
+  explicit child environment and configuration, and the role's
+  instructions kept apart from player text — adopted; (4) success on the
+  terminal event and exit status, and a timeout that kills the whole
+  invocation — adopted; (5) recorded and synthetic streams for failures, a
+  usage-limit capture optional — adopted. Findings: seven (HIGH: seat turns
+  on the owner's subscription (H6); HIGH: a no-tools check that can pass
+  with tools present; HIGH: status and generation in different
+  configurations; MEDIUM: one prompt for instructions and player text;
+  MEDIUM: a recovered reconnect counted as failure; MEDIUM: a timeout
+  leaving the native binary; MEDIUM: an evidence gate needing a real quota
+  hit) — admitted; repaired in A5 or raised as H6. This revision has not
+  been reviewed again: no consensus was reached in eleven passes (see the
+  report of 2026-12-12).
