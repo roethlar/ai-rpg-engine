@@ -138,6 +138,9 @@ function safeCodexStatus(raw) {
   return {
     installed: raw?.installed === true,
     dotenv: raw?.dotenv === true,
+    policyConflicts: Array.isArray(raw?.policyConflicts)
+      ? raw.policyConflicts.slice(0, 12).map(entry => safeStatusField(entry, /^[A-Za-z0-9._: ()-]*$/)).filter(Boolean)
+      : [],
     signedIn: raw?.signedIn === true && authMethod === 'chatgpt',
     authMethod,
     version,

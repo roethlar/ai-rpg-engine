@@ -270,6 +270,12 @@ export function codexStatusText(status) {
       ok: false
     };
   }
+  if (Array.isArray(status?.policyConflicts) && status.policyConflicts.length > 0) {
+    return {
+      message: `Codex is unavailable: the system's Codex configuration sets ${status.policyConflicts.join(', ')}, which the provider cannot pin.`,
+      ok: false
+    };
+  }
   if (!status?.installed) return { message: 'Codex is not installed.', ok: false };
   const version = status.version ? ` · v${status.version}` : '';
   if (!status.signedIn) {

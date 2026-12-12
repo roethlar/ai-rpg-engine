@@ -33,6 +33,15 @@ const SYSTEM_CONFIG_FILES = process.platform === 'win32'
     path.join(process.env.ProgramData || 'C:\\ProgramData', 'OpenAI', 'Codex', name))
   : ['/etc/codex/config.toml', '/etc/codex/requirements.toml', '/etc/codex/managed_config.toml'];
 const MANAGED_CLOUD_CONFIG = /^(cloud-config-bundle-cache\.json|managed-config-.+\.json)$/;
+// Settings in the system layer that decide where a turn goes and that no `-c`
+// pin can override: requirements outrank every layer (0.165.0 selects
+// requirements' model_provider first; 0.174.0 also applies requirements'
+// providers and ChatGPT base URL), and an explicit ChatGPT base URL cannot be
+// pinned back to the default (hst-11).
+const SYSTEM_POLICY_KEYS = {
+  config: ['chatgpt_base_url'],
+  requirements: ['model_provider', 'model_providers', 'chatgpt_base_url']
+};
 const SKILL_SCAN_DEPTH = 4;
 const SKILL_SCAN_ENTRIES = 2_000;
 
@@ -193,9 +202,23 @@ export function codexExecArgs({ cwd, catalogPath, model, skillFiles = [] }) {
   return args;
 }
 
+/**
+ * hst-11: the generation's own provider and destination, pinned on its argv
+ * (`-c` outranks every configuration layer but requirements): OpenAI's
+ * built-in provider, which configuration cannot redefine, at its default API
+ * base. Its ChatGPT base URL is not pinned: 0.174.0 routes an explicit value
+ * differently from the default, so a layer setting it is refused instead
+ * (codexSystemPolicyConflicts).
+ */
+export const CODEX_GENERATION_PINS = Object.freeze([
+  '-c', 'model_provider="openai"',
+  '-c', 'openai_base_url=""'
+]);
+
 export function codexGenerationArgs({ cwd, catalogPath, model, systemInstruction, skillFiles = [] }) {
   return [
     ...codexExecArgs({ cwd, catalogPath, model, skillFiles }),
+    ...CODEX_GENERATION_PINS,
     '-c', `developer_instructions=${encodeTomlString(systemInstruction)}`,
     '-'
   ];
@@ -707,6 +730,44 @@ export async function codexConfigFingerprint(childEnv, systemConfigFiles = SYSTE
   return hash.digest('hex');
 }
 
+function tomlKeyPattern(key) {
+  return new RegExp(`(^|[\\s.\\[{,])${key}(\\s*[=.\\]])`, 'm');
+}
+
+/**
+ * The system layer's settings that would take a turn out of the provider's
+ * pins, by key name only (values are never reported). A file that cannot be
+ * read counts as a conflict: what it sets cannot be known.
+ */
+export async function codexSystemPolicyConflicts(systemConfigFiles = SYSTEM_CONFIG_FILES) {
+  const conflicts = [];
+  for (const file of systemConfigFiles) {
+    let text;
+    try {
+      text = await readFile(file, 'utf8');
+    } catch (error) {
+      if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') continue;
+      conflicts.push(`${path.basename(file)} (unreadable)`);
+      continue;
+    }
+    const kind = path.basename(file) === 'config.toml' ? 'config' : 'requirements';
+    const uncommented = text.split('\n').map(line => line.replace(/^\s*#.*$/, '')).join('\n');
+    for (const key of SYSTEM_POLICY_KEYS[kind]) {
+      if (tomlKeyPattern(key).test(uncommented)) conflicts.push(`${path.basename(file)}: ${key}`);
+    }
+  }
+  return conflicts;
+}
+
+async function requireNoSystemPolicyConflict(systemConfigFiles) {
+  const conflicts = await codexSystemPolicyConflicts(systemConfigFiles);
+  if (conflicts.length > 0) {
+    throw providerError(`Codex is unavailable: the system's Codex configuration sets ${conflicts.join(', ')}, which the provider cannot pin.`, {
+      code: 'SYSTEM_POLICY_CONFLICT'
+    });
+  }
+}
+
 export async function ensureCodexToolCheck({
   executable, childEnv, version, model, run, makeWorkspace, systemConfigFiles = SYSTEM_CONFIG_FILES, skillFiles = []
 }) {
@@ -935,6 +996,7 @@ export async function callCodex({
   const childEnv = codexChildEnv(env);
   const deadline = Date.now() + codexTimeoutMs(env);
   await requireNoDotenv(childEnv);
+  await requireNoSystemPolicyConflict(systemConfigFiles);
   const cwd = await mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-'));
   const run = makeRunner({ runner, executable, childEnv, cwd, deadline });
 
@@ -994,8 +1056,11 @@ export async function getCodexStatus({
     return unavailable;
   }
   const childEnv = codexChildEnv(env);
-  // No CLI run at all while the Codex home holds a .env (hst-8).
+  // No CLI run at all while the Codex home holds a .env (hst-8), or while the
+  // system layer sets what the provider cannot pin (hst-11).
   if (await codexHomeHasDotenv(childEnv)) return { ...unavailable, dotenv: true };
+  const policyConflicts = await codexSystemPolicyConflicts(systemConfigFiles);
+  if (policyConflicts.length > 0) return { ...unavailable, policyConflicts };
   let cwd;
   let version = '';
   try {

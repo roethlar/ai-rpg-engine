@@ -1327,3 +1327,45 @@ on 0.174.0 with stub runs and synthetic markers, never the owner's real
   - **Checks run:** the owner's sign-in passes on the real CLI, and the
     synthetic API key is refused inside the run.
   - **Guard proof:** three mutations fail the tests.
+
+### Codex's confirmation of hst-6 to hst-10, 2026-12-12
+
+Codex (`gpt-6.2-astra`, xhigh) ran `codereview`'s confirmation, read-only,
+over `e6360a1..542376b`, reviewing SHA
+`542376b863be3014298e54c7dd9a903aae6213d7`, 18:44:20–18:51:26 UTC. The
+orchestrating session dispatched it. It ran neither the suite nor `codex`
+(`guard_confirmed: false`), and its citations are pinned to `rust-v0.165.0`.
+
+Verdict: not acceptable. Codex's core point: the probe proves what one
+process sent to loopback, while a separately configured process receives
+the player's turn.
+
+- **Closed:** K1 (hst-6).
+- **Partly closed:**
+  - K2 (hst-7): a change during a turn.
+  - K3 (hst-8): the host-check recipe, and a `.env` created after the first
+    check.
+  - K4 (hst-9): the scan limits are below the CLI's.
+  - K5 (hst-10): the header check runs only on the probe.
+- **New findings,** filed here as hst-11 to hst-14: L1–L3 HIGH, L4 MEDIUM.
+
+Triage as before: shown on 0.174.0 with stub runs, scratch homes and
+synthetic markers. Where `/etc` matters (writing it needs root), a scratch
+home's user layer stood in for the lower layer, and the 0.165.0 source was
+read. One commit per item.
+
+- **hst-11 (L1, HIGH), admitted, fixed.**
+  - **Shown:** with a lower layer selecting another loopback provider, the
+    run's request went there. A runtime `-c model_provider` pin took it back.
+  - **Source:** at 0.165.0 the provider is chosen from requirements' choice,
+    then the CLI's, then the merged configuration, then `openai`, and the
+    built-in `openai` entry cannot be redefined. At 0.174.0, requirements
+    can also set providers and the ChatGPT base URL.
+  - **Fix:** the generation's own argv pins `model_provider="openai"` and
+    `openai_base_url=""` (empty means the built-in default). The provider
+    refuses before any spawn while the system layer sets what no pin can
+    override: `chatgpt_base_url`, which 0.174.0 routes differently when set
+    explicitly, or a requirements file forcing a provider or providers.
+    Names are reported, never values.
+  - **Guard proof:** five mutations fail the tests. The hst-7 unreadable-file
+    case now refuses rather than checking afresh.

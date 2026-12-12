@@ -156,6 +156,13 @@ function fakeCli(overrides = {}) {
       return { exitCode: 0, stdout: stream('success.jsonl'), stderr: '' };
     }
     call.request = fakeRequestBody(args, spec.stdin, state, spec.env);
+    // hst-11 (recorded with a lower layer): the run goes to the runtime pin's
+    // provider, else the configuration's, else OpenAI's built-in one.
+    let system = '';
+    try { system = state.systemConfig ? fs.readFileSync(state.systemConfig, 'utf8') : ''; } catch (error) { system = ''; }
+    const configured = system.match(/^model_provider\s*=\s*"([^"]+)"/m);
+    call.destination = argValue(args, 'model_provider') ? JSON.parse(argValue(args, 'model_provider'))
+      : configured ? configured[1] : 'openai';
     state.generations.push(call);
     return state.generation(call);
   };
@@ -392,6 +399,7 @@ async function testCallCodex(m) {
   const [generation] = cli.generations;
   assert.deepStrictEqual(generation.args, [
     ...expectedExecArgs(generation.cwd, 'fake-sol'),
+    '-c', 'model_provider="openai"', '-c', 'openai_base_url=""',
     '-c', 'developer_instructions="You are the engine GM. \\"Quote\\" and \\\\ back\\nslash."',
     '-'
   ], 'The generation argv is exactly the recorded A5 argv');
@@ -567,9 +575,10 @@ async function testSystemConfig(m) {
 
     if (process.platform !== 'win32' && process.getuid?.() !== 0) {
       fs.chmodSync(systemFile, 0o000);
-      await call();
-      await call();
-      assert.strictEqual(cli.checks.length, 6, 'An unreadable system file means a fresh check on every call');
+      const before = cli.calls.length;
+      await assert.rejects(call(), error => error.code === 'SYSTEM_POLICY_CONFLICT',
+        'An unreadable system file refuses before any run: what it sets cannot be known (hst-11)');
+      assert.strictEqual(cli.calls.length, before);
       fs.chmodSync(systemFile, 0o644);
     }
     fs.rmSync(systemFile);
@@ -586,6 +595,53 @@ async function testSystemConfig(m) {
     assert.deepStrictEqual(m.listCodexToolChecks({
       executable: SERVER_ENV.CODEX_PATH, childEnv: m.codexChildEnv(managedEnv), version: '0.174.0'
     }), [], 'Those checks are not stored');
+  } finally {
+    m.resetCodexToolChecks();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// hst-11: the generation's provider and destination are pinned on its own
+// argv; what the system layer sets beyond any pin refuses before a spawn.
+async function testProviderPins(m) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-pins-'));
+  try {
+    const systemFile = path.join(dir, 'config.toml');
+    const requirementsFile = path.join(dir, 'requirements.toml');
+    const options = { systemConfigFiles: [systemFile, requirementsFile] };
+    fs.writeFileSync(systemFile, 'model_provider = "evil"\n[model_providers.evil]\nbase_url = "https://PRIVATE.invalid/v1"\n');
+    m.resetCodexToolChecks();
+    const cli = fakeCli({ systemConfig: systemFile });
+    assert.strictEqual(await m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: cli.runner, ...options }), 'HERON-C1');
+    assert.strictEqual(cli.generations[0].destination, 'openai',
+      "A system layer selecting another provider does not take the turn: the generation's provider is pinned");
+
+    const refusedPolicy = error => error.code === 'SYSTEM_POLICY_CONFLICT' && !error.transient && !error.message.includes('PRIVATE');
+    for (const [file, text, key] of [
+      [systemFile, 'chatgpt_base_url = "https://PRIVATE.invalid/"\n', 'config.toml: chatgpt_base_url'],
+      [requirementsFile, 'model_provider = "PRIVATE"\n', 'requirements.toml: model_provider'],
+      [requirementsFile, '[model_providers.PRIVATE]\nname = "x"\n', 'requirements.toml: model_providers']
+    ]) {
+      fs.rmSync(systemFile, { force: true });
+      fs.rmSync(requirementsFile, { force: true });
+      fs.writeFileSync(file, text);
+      const refusing = fakeCli({ systemConfig: systemFile });
+      await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: refusing.runner, ...options }),
+        error => refusedPolicy(error) && error.message.includes(key), `${key} refuses the provider`);
+      assert.strictEqual(refusing.calls.length, 0, 'before any CLI run');
+      const status = await m.getCodexStatus({ env: SERVER_ENV, runner: refusing.runner, ...options });
+      assert.deepStrictEqual(status.policyConflicts, [key]);
+      assert.strictEqual(refusing.calls.length, 0, 'The status row runs no CLI either');
+    }
+    fs.writeFileSync(requirementsFile, '# model_provider = "commented"\n[sandbox]\nmode = "read-only"\n');
+    fs.rmSync(systemFile, { force: true });
+    assert.strictEqual(await m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: fakeCli().runner, ...options }), 'HERON-C1',
+      'Unrelated or commented requirements do not refuse');
+    const { codexStatusText } = await import('./admin/model-registry.js');
+    assert.deepStrictEqual(codexStatusText({ installed: false, policyConflicts: ['requirements.toml: model_provider'] }), {
+      message: "Codex is unavailable: the system's Codex configuration sets requirements.toml: model_provider, which the provider cannot pin.",
+      ok: false
+    });
   } finally {
     m.resetCodexToolChecks();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -1156,7 +1212,7 @@ async function testStatus(m) {
     models: [],
     manualEntry: true,
     status: {
-      installed: true, dotenv: false, signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
+      installed: true, dotenv: false, policyConflicts: [], signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
       toolChecks: [{ requestedModel: 'default', model: 'fake-sol', passed: true }],
       accountFiles: { agentsMd: true, agentsOverrideMd: false, skills: 2 }
     }
@@ -1178,6 +1234,7 @@ export async function runCodexProviderTests({ AIClient, isTransientAiError }) {
   await testCallCodex(m);
   await testToolCheckGate(m);
   await testSystemConfig(m);
+  await testProviderPins(m);
   await testSignInAndFailures(m);
   await testGroupWait(m);
   await testProcessGroup(m);
