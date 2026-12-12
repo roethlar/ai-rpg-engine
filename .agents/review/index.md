@@ -18,6 +18,7 @@ Review.
 | hst-10 | HIGH | The sign-in check and the generation could read different credential stores | `[~]` reopened by Codex's confirmation; fixed again, not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-11 | HIGH | A passing subscription check could send the game turn through another provider | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-12 | HIGH | An inherited login policy could make a run delete the account's stored login | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-14 | MEDIUM | A large skill installation could refuse every turn on Linux (`E2BIG`) | `[~]` fixed as far as the CLI allows; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 
 ## Codereview — production hosting A5, the Codex provider (2026-12-12)
 

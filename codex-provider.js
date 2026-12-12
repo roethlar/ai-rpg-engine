@@ -199,6 +199,30 @@ export function codexSkillArgs(skillFiles = []) {
   return ['-c', `skills.config=[${entries.join(',')}]`];
 }
 
+// hst-14: Linux caps one argument at 32 pages (131,072 bytes on 4 KiB pages,
+// the NUL included), and the CLI has no switch for all skills, so the list
+// lives in one growing argument. It is kept under this budget.
+export const SKILL_ARGUMENT_BUDGET = 120_000;
+
+/**
+ * As many skills as fit the budget, whole (listed and resolved path
+ * together), in sorted order; the rest are counted, never silently dropped.
+ */
+export function fitCodexSkills(skills, budget = SKILL_ARGUMENT_BUDGET) {
+  const kept = [];
+  let omitted = 0;
+  for (const entry of skills?.entries ?? []) {
+    const candidate = [...kept, ...entry.paths];
+    const [, argument] = codexSkillArgs(candidate);
+    if (argument !== undefined && Buffer.byteLength(argument) > budget) {
+      omitted += 1;
+      continue;
+    }
+    kept.push(...entry.paths);
+  }
+  return { paths: [...new Set(kept)].sort(), omitted };
+}
+
 /** `codex exec` argv shared by the tool check and the generation (C1, consequence 1). */
 export function codexExecArgs({ cwd, catalogPath, model, skillFiles = [] }) {
   const args = [
@@ -925,15 +949,18 @@ export async function listCodexSkillFiles(childEnv, adminSkillsRoot = ADMIN_SKIL
     ...(home ? await collectSkillFiles(path.join(home, '.agents', 'skills')) : []),
     ...(adminSkillsRoot ? await collectSkillFiles(adminSkillsRoot) : [])
   ];
-  const paths = new Set(listed);
-  for (const file of listed) {
+  const entries = [];
+  for (const file of [...listed].sort()) {
+    const paths = [file];
     try {
-      paths.add(await realpath(file));
+      const resolved = await realpath(file);
+      if (resolved !== file) paths.push(resolved);
     } catch (error) {
       // Listed a moment ago; the listed path stays.
     }
+    entries.push({ paths });
   }
-  return { count: listed.length, paths: [...paths].sort() };
+  return { count: listed.length, paths: [...new Set(entries.flatMap(entry => entry.paths))].sort(), entries };
 }
 
 /**
@@ -948,7 +975,10 @@ export async function inspectCodexAccountFiles(childEnv, adminSkillsRoot = ADMIN
   return {
     agentsMd: codexHome ? await isFile(path.join(codexHome, 'AGENTS.md')) : false,
     agentsOverrideMd: codexHome ? await isFile(path.join(codexHome, 'AGENTS.override.md')) : false,
-    skills: (await listCodexSkillFiles(childEnv, adminSkillsRoot)).count
+    ...(await (async () => {
+      const skills = await listCodexSkillFiles(childEnv, adminSkillsRoot);
+      return { skills: skills.count, skillsNotKeptOut: fitCodexSkills(skills).omitted };
+    })())
   };
 }
 
@@ -1046,7 +1076,11 @@ export async function callCodex({
   try {
     const version = await requireVersion(run);
     await requireChatGptSignIn(run);
-    const skills = await listCodexSkillFiles(childEnv, adminSkillsRoot);
+    const skills = fitCodexSkills(await listCodexSkillFiles(childEnv, adminSkillsRoot));
+    if (skills.omitted > 0) {
+      logger.warn(`[Codex] ${skills.omitted} installed skill${skills.omitted === 1 ? '' : 's'} could not be turned off for this call `
+        + '(too many for one command-line argument); a player naming one would bring its text into the turn.');
+    }
     const checkNow = () => ensureCodexToolCheck({
       executable,
       childEnv,
@@ -1141,7 +1175,7 @@ export async function getCodexStatus({
         childEnv,
         version,
         fingerprint: await codexConfigFingerprint(childEnv, systemConfigFiles,
-          (await listCodexSkillFiles(childEnv, adminSkillsRoot)).paths)
+          fitCodexSkills(await listCodexSkillFiles(childEnv, adminSkillsRoot)).paths)
       }),
       accountFiles: await inspectCodexAccountFiles(childEnv, adminSkillsRoot)
     };

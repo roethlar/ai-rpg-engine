@@ -134,7 +134,9 @@ the Codex row in `/admin` and in one server-log line per Codex call. Installed s
 out: the provider turns off the skills list, the CLI's bundled skills, and each skill found in the
 Codex home, in `~/.agents/skills` and in the system's admin skills, one by one by path. Without
 that, a player's text naming a skill as `$name` would bring the skill's whole `SKILL.md` into the
-turn. To keep the account's coding-agent setup out of the game, give the service a Codex home of
+turn. The list travels as one command-line argument, which Linux caps at 128 KiB, so only as many
+skills as fit (about 120 KB of paths) are turned off. `/admin` and the server log name how many
+could not be. Keep the number of installed skills modest. To keep the account's coding-agent setup out of the game, give the service a Codex home of
 its own: an empty folder owned by the service's account, signed in once as that account with
 `CODEX_HOME=<that folder> codex login`, and `CODEX_HOME=<that folder>` in the service's
 environment, which the provider passes on. That keeps out the account's instructions and its

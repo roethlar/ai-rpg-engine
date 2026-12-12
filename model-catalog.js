@@ -132,9 +132,8 @@ function safeCodexStatus(raw) {
   const authMethod = CODEX_AUTH_METHODS.has(raw?.authMethod) ? raw.authMethod : '';
   const version = safeStatusField(raw?.version, /^[0-9A-Za-z.-]*$/);
   const toolChecks = Array.isArray(raw?.toolChecks) ? raw.toolChecks.slice(0, 32) : [];
-  const skills = Number.isInteger(raw?.accountFiles?.skills) && raw.accountFiles.skills >= 0
-    ? Math.min(raw.accountFiles.skills, 9_999)
-    : 0;
+  const count = value => (Number.isInteger(value) && value >= 0 ? Math.min(value, 99_999) : 0);
+  const skills = count(raw?.accountFiles?.skills);
   return {
     installed: raw?.installed === true,
     dotenv: raw?.dotenv === true,
@@ -154,7 +153,8 @@ function safeCodexStatus(raw) {
     accountFiles: {
       agentsMd: raw?.accountFiles?.agentsMd === true,
       agentsOverrideMd: raw?.accountFiles?.agentsOverrideMd === true,
-      skills
+      skills,
+      skillsNotKeptOut: count(raw?.accountFiles?.skillsNotKeptOut)
     }
   };
 }

@@ -1418,3 +1418,12 @@ read. One commit per item.
     sorted). The fake discovers as deep as the CLI.
   - **Guard proof:** a skill at depth 5, and one after 2,500 entries, are
     both turned off. Restoring either old limit fails the test.
+- **hst-14 (L4, MEDIUM), admitted, fixed as far as the CLI allows.**
+  - **Shown** here: an argument of 131,072 bytes fails with `E2BIG`, and one
+    of 131,071 starts. Path selectors match one `SKILL.md` each, so the list
+    must grow with the installation.
+  - **Fix:** the list is fitted, whole skills in sorted order, under a
+    120,000-byte budget. Turns run, and the skills left out are counted in
+    the log, the status row and `/admin`; they stay selectable by mention.
+  - **Guard proof:** an inventory of 1,600 long-named skills (over the
+    limit) is covered, and three mutations fail it.

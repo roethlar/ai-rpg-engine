@@ -293,7 +293,10 @@ export function codexStatusText(status) {
     : passed.length > 0 ? ` · tool check passed: ${passed.join(', ')}` : ' · tool check runs before the first turn';
   const account = codexAccountFilesText(status.accountFiles);
   const skills = Number.isInteger(status.accountFiles?.skills) ? status.accountFiles.skills : 0;
-  const skillsText = skills > 0 ? ` · ${skills} installed skill${skills === 1 ? ' is' : 's are'} kept out of game turns` : '';
+  const notKeptOut = Number.isInteger(status.accountFiles?.skillsNotKeptOut) ? status.accountFiles.skillsNotKeptOut : 0;
+  const keptOut = skills - notKeptOut;
+  const skillsText = (keptOut > 0 ? ` · ${keptOut} installed skill${keptOut === 1 ? ' is' : 's are'} kept out of game turns` : '')
+    + (notKeptOut > 0 ? ` · ${notKeptOut} installed skill${notKeptOut === 1 ? '' : 's'} could not be kept out (too many to list)` : '');
   return {
     message: `Signed in with ChatGPT${version}${tool}${account ? ` · every turn also sends the model ${account}` : ''}${skillsText}`,
     ok: failed.length === 0
