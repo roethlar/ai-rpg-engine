@@ -527,6 +527,13 @@ settings), after `npm ci` in the clone.
   finding, left for its own commit if wanted): the configuration section's
   "production refuses to serve it without the secret" says `/admin`; in
   fact the page is served and its API answers 403.
+- **Phase 1 closed (2026-12-12).** A0 `61e7595`, A1 `62b5afa`, A2 `34ed311`, all
+  unpushed. An end-to-end check of the built server, no model involved: `node
+  <symlinked folder>/server.js` in production mode with a scratch database and a
+  `REVISION` file started, `GET /healthz` answered 200 with `Cache-Control: no-store`
+  and that commit, and `/api/campaigns` without a token answered 401. A5 not started
+  (blocked on the owner's approval of C1/C2's live turns). Next: code review, then
+  phase 2.
 
 ## Review
 
