@@ -86,13 +86,14 @@ function fakeRequestBody(args, stdin, { signedIn = true, extraTools = [], system
   // whole SKILL.md unless skills.config turns its path off.
   const disabledSkills = argValue(args, 'skills.config') || '';
   const skillMessages = [];
-  // Discovery as the CLI's: recursive to depth 6 under each root (hst-9);
-  // the bundled `.system` set only while bundled skills are on.
+  // Discovery as the CLI's: recursive to depth 6 under each root (hst-9),
+  // never inside a hidden folder (hst-18); the bundled `.system` set, a root
+  // of its own, only while bundled skills are on.
   const bundledOff = argValue(args, 'skills.bundled.enabled') === 'false';
   const discover = (root, depth = 0, found = []) => {
     if (depth > 6 || !root || !fs.existsSync(root)) return found;
     for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-      if (depth === 0 && entry.name === '.system' && bundledOff) continue;
+      if (entry.name.startsWith('.') && !(depth === 0 && entry.name === '.system' && !bundledOff)) continue;
       const full = path.join(root, entry.name);
       if (entry.isFile() && entry.name === 'SKILL.md') found.push(full);
       else if (entry.isDirectory()) discover(full, depth + 1, found);
@@ -1391,6 +1392,37 @@ async function testSkillMentions(m) {
   }
 }
 
+// hst-18: a large hidden folder under a skills root (a `.git`, say), which the
+// CLI never looks inside, must not use up the scan before a skill it loads.
+async function testHiddenSkillFolders(m) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-hidden-'));
+  try {
+    const codexHome = path.join(root, 'codex-home');
+    const skills = path.join(codexHome, 'skills');
+    const objects = path.join(skills, '.git', 'objects');
+    fs.mkdirSync(objects, { recursive: true });
+    for (let i = 0; i <= 50_000; i += 1) fs.writeFileSync(path.join(objects, `o${i}`), '');
+    fs.mkdirSync(path.join(skills, '.git', 'old'));
+    fs.writeFileSync(path.join(skills, '.git', 'old', 'SKILL.md'), '---\nname: old\ndescription: d\n---\n');
+    fs.mkdirSync(path.join(skills, 'lore'));
+    const visible = path.join(skills, 'lore', 'SKILL.md');
+    fs.writeFileSync(visible, '---\nname: lore\ndescription: d\n---\nPRIVATE_SKILL_BODY_lore\n');
+    const env = { ...SERVER_ENV, HOME: path.join(root, 'home'), CODEX_HOME: codexHome };
+    assert.deepStrictEqual((await m.listCodexSkillFiles(env, '')).paths, [fs.realpathSync(visible)],
+      'The skill after a hidden folder of 50,001 entries is found, and nothing inside that folder is');
+    m.resetCodexToolChecks();
+    const cli = fakeCli();
+    assert.strictEqual(await m.callCodex({
+      prompt: 'The player says: $lore.', env, runner: cli.runner, adminSkillsRoot: ''
+    }), 'HERON-C1', 'The turn runs');
+    assert.strictEqual(JSON.stringify(cli.generations[0].request).includes('PRIVATE_SKILL_BODY'), false,
+      'and naming that skill brings in no SKILL.md');
+  } finally {
+    m.resetCodexToolChecks();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 // hst-21: skills and instructions planted above the working folder (any local
 // account can write the shared temporary directory) must not reach a turn,
 // named by a player or not: discovery stays in the fresh working folder.
@@ -1621,6 +1653,7 @@ export async function runCodexProviderTests({ AIClient, isTransientAiError }) {
   await testAccountFiles(m);
   await testDotenv(m);
   await testSkillMentions(m);
+  await testHiddenSkillFolders(m);
   await testAncestorProjectFiles(m);
   await testSkillArgumentBudget(m);
   await testPreflight(m);

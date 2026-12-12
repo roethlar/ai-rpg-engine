@@ -901,7 +901,10 @@ async function isFile(file) {
 }
 
 // Lists SKILL.md files under a skills folder from directory listings alone
-// (bounded), each with its resolved path too; no file is opened.
+// (bounded), each with its resolved path too; no file is opened. Like the
+// CLI's discovery (0.165.0 and 0.174.0: HiddenDirectoryPolicy::Skip for every
+// host root), it never looks inside a hidden folder, so one (a `.git`, say)
+// cannot use up the allowance before a skill the CLI loads (hst-18).
 async function collectSkillFiles(root, skipTopLevel = new Set()) {
   const found = [];
   let entriesSeen = 0;
@@ -913,6 +916,7 @@ async function collectSkillFiles(root, skipTopLevel = new Set()) {
       return;
     }
     for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
       entriesSeen += 1;
       if (entriesSeen > SKILL_SCAN_ENTRIES) return;
       if (depth === 0 && skipTopLevel.has(entry.name)) continue;

@@ -1,12 +1,16 @@
 # hst-18: A selectable skill can escape both the exclusions and the omission count (Codex's M4)
 
-**Severity**: HIGH (as raised by the reviewer; not yet triaged)
+**Severity**: HIGH (as raised by the reviewer). Triaged under H7: the hidden-folder half is a gap
+against Claude Code, which turns every skill off with one switch; the other half is an accepted
+residual.
 
-**Status**: Held, not triaged: a design question is with the owner. The orchestrating session is asking whether the Codex child gets a home of its own and Codex turns are refused while the host has any system Codex configuration; if so, this finding is expected to stop applying.
+**Status**: Partly fixed under H7 (not re-reviewed). The hidden-folder half is fixed. A skill installed
+during a cold probe is an accepted residual: the owner's own Codex files changing between the check
+and the turn.
 
-**Branch**: — (no work yet)
+**Branch**: `master` (one finding per commit)
 
-**Commit**: —
+**Commit**: the `fix:` commit that adds this record
 
 ## Evidence
 
@@ -15,6 +19,43 @@ The session captures `skills.paths` once, so a skill installed during a cold pro
 ## Predicted observable failure
 
 A player's `$name` brings that skill's body into the turn while the omission count reads zero. Reviewer's reading; not reproduced here.
+
+## Disposition under H7
+
+Claude Code keeps every skill out with `--disable-slash-commands`. Codex has no such switch: 0.174.0's
+`skip_host_skill_discovery` feature, tried with the stub, still let `$name` load a skill from the
+Codex home, from `~/.agents/skills` and from the folders above the working folder. So the per-path
+exclusions stay Codex's equivalent, and they must cover every skill the CLI can load.
+
+- **The scan's allowance spent in a hidden folder: a gap, fixed.** The CLI never looks inside a
+  hidden folder under a skills root: 0.165.0 and 0.174.0 walk every host root with
+  `HiddenDirectoryPolicy::Skip` (`ext/skills/src/loader/host.rs`, `discovery.rs`), pruning the walk
+  and dropping any entry with a hidden ancestor below the root. The provider's scan went in, in name
+  order, so a `.git` (sorted first) of more than 50,000 entries stopped it before a visible skill,
+  which then stayed selectable. This is likely on a real install: a skills folder kept under git.
+  The scan now skips hidden entries, as the CLI does. Nothing the CLI loads is lost, and the bundled
+  `.system` set stays out as before (it is a hidden folder too).
+- **A skill installed during a cold probe: accepted residual.** The session lists the skills once.
+  A skill the owner installs in the seconds between that and the generation is neither excluded nor
+  counted for that one turn. H7 names the owner's own Codex files changing between the check and the
+  turn as an accepted residual; the Claude Code provider does not guard that window either. The next
+  turn lists it.
+
+## What
+
+The provider's skill scan could stop inside a hidden folder the CLI skips, leaving later skills
+selectable.
+
+## Files changed
+
+- `codex-provider.js` — `collectSkillFiles` skips hidden entries.
+- `test-codex-provider.mjs` — the fake's discovery skips hidden folders as the CLI does;
+  `testHiddenSkillFolders` (a `.git` of 50,001 entries before a visible skill).
+
+## Guard proof
+
+With the skip removed, `testHiddenSkillFolders` fails: "The skill after a hidden folder of 50,001
+entries is found, and nothing inside that folder is". Restored, the suite passes.
 
 ## Reviewer comments
 

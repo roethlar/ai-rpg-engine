@@ -14,7 +14,7 @@ dispositions and the assessment of the owner's question are in `.agents/review/p
 | hst-15 | HIGH | The legacy managed layer can redirect authenticated generation | `[ ]` held: a design question is with the owner | none | codex/gpt-6.2-astra/xhigh |
 | hst-16 | HIGH | Policy is matched as text, not parsed as TOML | `[ ]` held: a design question is with the owner | none | codex/gpt-6.2-astra/xhigh |
 | hst-17 | HIGH | A changed configuration can become the baseline without the policy guard | `[ ]` held: a design question is with the owner | none | codex/gpt-6.2-astra/xhigh |
-| hst-18 | HIGH | A selectable skill can escape both the exclusions and the omission count | `[ ]` held: a design question is with the owner | none | codex/gpt-6.2-astra/xhigh |
+| hst-18 | HIGH | A selectable skill can escape both the exclusions and the omission count | `[~]` hidden-folder half fixed under H7; the install-during-probe half an accepted residual; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-19 | MEDIUM | The host check gave all models one game turn's deadline | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-20 | MEDIUM | Large skill inventories block the event loop | `[ ]` held: a design question is with the owner | none | codex/gpt-6.2-astra/xhigh |
 | hst-21 | HIGH | Skills above the working folder (under `/tmp`) reach game turns | `[~]` fixed under H7 (Claude Code is not exposed); not re-reviewed | `master` | implementing agent |

@@ -1573,3 +1573,12 @@ implementing agent decided each item on evidence, without live turns (still
   discovery of skills, AGENTS.md and project configuration in the fresh
   working folder (0.165.0 source; shown on 0.174.0 with the stub). The test
   fails without the switch. Details in the finding.
+- **hst-18, partly fixed (a gap) and partly accepted.** Claude Code turns
+  every skill off with one switch; Codex has none (0.174.0's
+  `skip_host_skill_discovery`, tried with the stub, still loads named skills),
+  so its per-path exclusions must cover what the CLI loads. The CLI never
+  looks inside hidden folders under a skills root; the provider's scan did,
+  and a `.git` of over 50,000 entries stopped it before a visible skill. The
+  scan now skips hidden entries; the test fails without that. A skill
+  installed between the session's listing and the generation is an accepted
+  residual (the owner's own files changing between check and turn).
