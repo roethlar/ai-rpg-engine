@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,6 +23,8 @@ const CATALOG_FILE = 'model-catalog.json';
 const CHECK_PROVIDER = 'aetheria_tool_check';
 const CHECK_INSTRUCTION = 'Tool check.';
 const CHECK_PROMPT = 'Tool check.';
+const SKILL_SCAN_DEPTH = 4;
+const SKILL_SCAN_ENTRIES = 2_000;
 
 /**
  * H5 (plain replies): with the rewritten model catalog these switches leave
@@ -662,6 +664,86 @@ export function listCodexToolChecks({ executable, childEnv, version }) {
     }));
 }
 
+/** The Codex home the CLI uses: CODEX_HOME, else $HOME/.codex. */
+export function codexHomeDir(childEnv) {
+  if (typeof childEnv?.CODEX_HOME === 'string' && childEnv.CODEX_HOME !== '') return childEnv.CODEX_HOME;
+  if (typeof childEnv?.HOME === 'string' && childEnv.HOME !== '') return path.join(childEnv.HOME, '.codex');
+  return '';
+}
+
+async function isFile(file) {
+  try {
+    return (await stat(file)).isFile();
+  } catch (error) {
+    return false;
+  }
+}
+
+// Counts SKILL.md files under a skills folder from directory listings alone
+// (bounded); no file is opened.
+async function countSkills(root, skipTopLevel = new Set()) {
+  let count = 0;
+  let entriesSeen = 0;
+  const walk = async (dir, depth) => {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch (error) {
+      return;
+    }
+    for (const entry of entries) {
+      entriesSeen += 1;
+      if (entriesSeen > SKILL_SCAN_ENTRIES) return;
+      if (depth === 0 && skipTopLevel.has(entry.name)) continue;
+      const full = path.join(dir, entry.name);
+      let isDirectory = entry.isDirectory();
+      let isRegular = entry.isFile();
+      if (entry.isSymbolicLink()) {
+        try {
+          const target = await stat(full);
+          isDirectory = target.isDirectory();
+          isRegular = target.isFile();
+        } catch (error) {
+          continue;
+        }
+      }
+      if (isRegular && entry.name === 'SKILL.md') count += 1;
+      else if (isDirectory && depth < SKILL_SCAN_DEPTH) await walk(full, depth + 1);
+    }
+  };
+  await walk(root, 0);
+  return count;
+}
+
+/**
+ * hst-4: what of the account's own setup reaches every game turn although
+ * --ignore-user-config is passed (recorded with stub runs): the Codex home's
+ * AGENTS.override.md, else its AGENTS.md, and the names and descriptions of
+ * installed skills, from $CODEX_HOME/skills (the CLI's bundled `.system`
+ * skills aside) and $HOME/.agents/skills. Existence only: no file is read.
+ * Shown, never a reason to refuse a turn.
+ */
+export async function inspectCodexAccountFiles(childEnv) {
+  const codexHome = codexHomeDir(childEnv);
+  const home = typeof childEnv?.HOME === 'string' ? childEnv.HOME : '';
+  return {
+    agentsMd: codexHome ? await isFile(path.join(codexHome, 'AGENTS.md')) : false,
+    agentsOverrideMd: codexHome ? await isFile(path.join(codexHome, 'AGENTS.override.md')) : false,
+    skills: (codexHome ? await countSkills(path.join(codexHome, 'skills'), new Set(['.system'])) : 0)
+      + (home ? await countSkills(path.join(home, '.agents', 'skills')) : 0)
+  };
+}
+
+/** "the account's AGENTS.md and 2 installed skills", or '' when none is present. */
+export function describeCodexAccountFiles(files) {
+  const parts = [];
+  if (files?.agentsOverrideMd) parts.push(files.agentsMd ? 'AGENTS.override.md (used in place of its AGENTS.md)' : 'AGENTS.override.md');
+  else if (files?.agentsMd) parts.push('AGENTS.md');
+  const skills = Number.isInteger(files?.skills) ? files.skills : 0;
+  if (skills > 0) parts.push(`${skills} installed skill${skills === 1 ? '' : 's'}`);
+  return parts.length > 0 ? `the account's ${parts.join(' and ')}` : '';
+}
+
 function makeRunner({ runner, executable, childEnv, cwd, deadline }) {
   return async (args, stdin = '', workingDirectory = cwd) => boundedRunnerResult(await runner({
     executable,
@@ -705,7 +787,8 @@ export async function callCodex({
   prompt,
   model,
   env = process.env,
-  runner = runCodexProcess
+  runner = runCodexProcess,
+  logger = console
 }) {
   const executable = resolveCodexExecutable(env);
   const childEnv = codexChildEnv(env);
@@ -731,6 +814,8 @@ export async function callCodex({
     }
     const catalogPath = path.join(cwd, CATALOG_FILE);
     await writeFile(catalogPath, check.catalogJson, { mode: 0o600 });
+    const accountFiles = describeCodexAccountFiles(await inspectCodexAccountFiles(childEnv));
+    if (accountFiles) logger.warn(`[Codex] This call also sends the model ${accountFiles}.`);
     const generated = await run(codexGenerationArgs({
       cwd,
       catalogPath,
@@ -775,7 +860,8 @@ export async function getCodexStatus({
       signedIn: login.signedIn,
       authMethod: login.authMethod,
       version,
-      toolChecks: listCodexToolChecks({ executable, childEnv, version })
+      toolChecks: listCodexToolChecks({ executable, childEnv, version }),
+      accountFiles: await inspectCodexAccountFiles(childEnv)
     };
   } catch (error) {
     return { ...unavailable, installed: version !== '', version };

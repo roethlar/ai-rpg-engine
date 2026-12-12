@@ -19,13 +19,22 @@ to `docs/history/state-archive.md`.
   turns) and named the reviewers ("yes" to Fable and Codex reviewing the app's changes; the
   2026-07-26 opt-in). A5 is built: its gates C1 and C2 (3 of the 10 live turns; the tool
   override and the read-only sandbox combine) and the Codex provider, committed here and not
-  pushed (the plan's Implementation record has the evidence). Fable's review of A0–A2
-  (pinned to `9b11bf8`) came back acceptable with changes. Its three findings are admitted
-  and fixed, one commit each, none re-reviewed: hst-1 (the suite on Windows), hst-2 (the
-  example unit's production check) and hst-3 (the first-time database's owner). The plan's
-  Review section and `.agents/review/index.md` hold them. Active review loop: see
-  `.agents/review/index.md`. Next: Fable's review of A5, then Codex's of A0, A1, A2 and A5
-  (the owner's order), then phase 2.
+  pushed (the plan's Implementation record has the evidence). Fable reviewed A0–A2 (pinned to
+  `9b11bf8`) and then A5 (`9b11bf8..e8a8ad0`); both came back acceptable with changes. Its
+  five findings are fixed, one commit each, all local:
+  - hst-1, the suite on Windows;
+  - hst-2, the example unit's production check;
+  - hst-3, the first-time database's owner;
+  - hst-4, the account's Codex instructions and skills, now detected and shown, not prevented;
+  - hst-5, a rejected configuration no longer reported as a missing sign-in.
+
+  Fable's second pass verified hst-1 to hst-3; hst-4 and hst-5 are not re-reviewed. The
+  plan's Review section and `.agents/review/index.md` hold them; active review loop: see that
+  index. Open owner question, raised by the orchestrating session: whether the host's service
+  gets a Codex home of its own (hst-4).
+
+  Next: Codex's review of A0, A1, A2 and A5 (the owner's order). Then phase 2, which includes
+  the plan's step running the Codex check on the host's own CLI before players use it.
   The 2026-12-12 decision records the key-rights auth workstream as
   next. The host side lives in the owner's private host-configuration repository, never here
   (public mirror). Hosting does not make the game shipped or validated. Open item, not hosting

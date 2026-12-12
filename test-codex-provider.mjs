@@ -776,6 +776,93 @@ async function testRoutingAndFallback(m, { AIClient, isTransientAiError }) {
   }
 }
 
+// hst-4: the account's instructions and installed skills reach every turn
+// (recorded with stub runs); the provider names them and never refuses.
+async function testAccountFiles(m) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-account-'));
+  const skill = (dir, name) => {
+    fs.mkdirSync(path.join(dir, name), { recursive: true });
+    fs.writeFileSync(path.join(dir, name, 'SKILL.md'), `---\nname: ${name}\ndescription: PRIVATE_SKILL_TEXT\n---\n`);
+  };
+  try {
+    const home = path.join(root, 'home');
+    const codexHome = path.join(root, 'codex-home');
+    fs.mkdirSync(codexHome, { recursive: true });
+    fs.mkdirSync(home, { recursive: true });
+    const env = { HOME: home, PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', CODEX_HOME: codexHome };
+    const none = { agentsMd: false, agentsOverrideMd: false, skills: 0 };
+    assert.deepStrictEqual(await m.inspectCodexAccountFiles(env), none);
+    assert.deepStrictEqual(await m.inspectCodexAccountFiles({}), none, 'No home, nothing to find');
+    assert.strictEqual(m.describeCodexAccountFiles(none), '');
+
+    fs.writeFileSync(path.join(codexHome, 'AGENTS.md'), 'PRIVATE_INSTRUCTIONS');
+    skill(path.join(codexHome, 'skills'), 'one');
+    skill(path.join(codexHome, 'skills', 'group'), 'two');
+    skill(path.join(codexHome, 'skills', '.system'), 'bundled');
+    fs.writeFileSync(path.join(codexHome, 'skills', 'notes.txt'), 'not a skill');
+    skill(path.join(home, '.agents', 'skills'), 'three');
+    assert.deepStrictEqual(await m.inspectCodexAccountFiles(env), { agentsMd: true, agentsOverrideMd: false, skills: 3 },
+      'AGENTS.md and the skills under the Codex home and ~/.agents/skills count; bundled .system skills do not');
+    assert.strictEqual(m.describeCodexAccountFiles(await m.inspectCodexAccountFiles(env)),
+      "the account's AGENTS.md and 3 installed skills");
+    fs.writeFileSync(path.join(codexHome, 'AGENTS.override.md'), 'PRIVATE_OVERRIDE');
+    assert.strictEqual(m.describeCodexAccountFiles(await m.inspectCodexAccountFiles(env)),
+      "the account's AGENTS.override.md (used in place of its AGENTS.md) and 3 installed skills");
+    const { CODEX_HOME: _unused, ...noCodexHome } = env;
+    fs.mkdirSync(path.join(home, '.codex'));
+    fs.writeFileSync(path.join(home, '.codex', 'AGENTS.override.md'), 'PRIVATE_OVERRIDE');
+    assert.deepStrictEqual(await m.inspectCodexAccountFiles(noCodexHome), { agentsMd: false, agentsOverrideMd: true, skills: 1 },
+      'Without CODEX_HOME the CLI default, $HOME/.codex, is inspected');
+    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+      fs.chmodSync(path.join(codexHome, 'AGENTS.md'), 0o000);
+      fs.chmodSync(path.join(codexHome, 'skills', 'one', 'SKILL.md'), 0o000);
+      assert.deepStrictEqual(await m.inspectCodexAccountFiles(env), { agentsMd: true, agentsOverrideMd: true, skills: 3 },
+        'Unreadable files are still found: only names and types are looked at, never contents');
+      fs.chmodSync(path.join(codexHome, 'AGENTS.md'), 0o644);
+      fs.chmodSync(path.join(codexHome, 'skills', 'one', 'SKILL.md'), 0o644);
+    }
+
+    // The turn still runs; one log line names what is present, never its contents.
+    m.resetCodexToolChecks();
+    const cli = fakeCli();
+    const lines = [];
+    const logger = { warn: line => lines.push(line) };
+    assert.strictEqual(await m.callCodex({ prompt: 'x', env, runner: cli.runner, logger }), 'HERON-C1',
+      'The account files never stop a turn');
+    assert.deepStrictEqual(lines, [
+      "[Codex] This call also sends the model the account's AGENTS.override.md (used in place of its AGENTS.md) and 3 installed skills."
+    ]);
+    assert.strictEqual(lines.join('').includes('PRIVATE'), false, 'The log names files, never their contents');
+    const status = await m.getCodexStatus({ env, runner: cli.runner });
+    assert.deepStrictEqual(status.accountFiles, { agentsMd: true, agentsOverrideMd: true, skills: 3 });
+
+    const quiet = [];
+    await m.callCodex({ prompt: 'x', env: { ...env, HOME: path.join(root, 'empty-home'), CODEX_HOME: path.join(root, 'empty-codex') },
+      runner: fakeCli().runner, logger: { warn: line => quiet.push(line) } });
+    assert.deepStrictEqual(quiet, [], 'Nothing present, nothing logged');
+
+    // The admin page's copy of the wording matches the provider's.
+    const { codexStatusText } = await import('./admin/model-registry.js');
+    for (const files of [
+      { agentsMd: true, agentsOverrideMd: false, skills: 0 },
+      { agentsMd: false, agentsOverrideMd: true, skills: 1 },
+      { agentsMd: true, agentsOverrideMd: true, skills: 2 },
+      { agentsMd: false, agentsOverrideMd: false, skills: 5 }
+    ]) {
+      const text = codexStatusText({ installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0', toolChecks: [], accountFiles: files });
+      assert.strictEqual(text.message,
+        `Signed in with ChatGPT · v0.174.0 · tool check runs before the first turn · every turn also sends the model ${m.describeCodexAccountFiles(files)}`,
+        'The Codex row says plainly what reaches every turn');
+    }
+    assert.strictEqual(codexStatusText({ installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0', toolChecks: [],
+      accountFiles: { agentsMd: false, agentsOverrideMd: false, skills: 0 } }).message,
+    'Signed in with ChatGPT · v0.174.0 · tool check runs before the first turn');
+  } finally {
+    m.resetCodexToolChecks();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 async function testStatus(m) {
   m.resetCodexToolChecks();
   const cli = fakeCli();
@@ -793,7 +880,8 @@ async function testStatus(m) {
     signedIn: true,
     authMethod: 'chatgpt',
     version: '0.174.0',
-    toolChecks: [{ requestedModel: 'default', model: 'fake-sol', passed: true, version: '0.174.0' }]
+    toolChecks: [{ requestedModel: 'default', model: 'fake-sol', passed: true, version: '0.174.0' }],
+    accountFiles: { agentsMd: false, agentsOverrideMd: false, skills: 0 }
   });
   const apiKey = await m.getCodexStatus({
     env: SERVER_ENV,
@@ -812,7 +900,8 @@ async function testStatus(m) {
     codexStatusImpl: async () => ({
       installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
       email: 'PRIVATE_EMAIL', home: '/PRIVATE/HOME',
-      toolChecks: [{ requestedModel: 'default', model: 'fake-sol', passed: true, configHash: 'PRIVATE_HASH', tools: ['PRIVATE'] }]
+      toolChecks: [{ requestedModel: 'default', model: 'fake-sol', passed: true, configHash: 'PRIVATE_HASH', tools: ['PRIVATE'] }],
+      accountFiles: { agentsMd: true, agentsOverrideMd: false, skills: 2, names: ['PRIVATE_SKILL'], text: 'PRIVATE_TEXT' }
     })
   });
   assert.deepStrictEqual(catalog, {
@@ -820,7 +909,8 @@ async function testStatus(m) {
     manualEntry: true,
     status: {
       installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
-      toolChecks: [{ requestedModel: 'default', model: 'fake-sol', passed: true }]
+      toolChecks: [{ requestedModel: 'default', model: 'fake-sol', passed: true }],
+      accountFiles: { agentsMd: true, agentsOverrideMd: false, skills: 2 }
     }
   }, 'The admin status row carries only safe fields');
   const forged = await listModels('codex', {
@@ -844,4 +934,5 @@ export async function runCodexProviderTests({ AIClient, isTransientAiError }) {
   await testProcessGroup(m);
   await testAiClientEndToEnd(m, { AIClient, isTransientAiError });
   await testStatus(m);
+  await testAccountFiles(m);
 }

@@ -11,7 +11,7 @@ Fable's generation pass over `9b11bf8..e8a8ad0`: acceptable with changes; it als
 
 | ID | Severity | Impact (one line) | Status | Branch | Reviewer |
 |---|---|---|---|---|---|
-| hst-4 | MEDIUM | The account's Codex instructions and installed skills reach every game turn, undetected | `[ ]` admitted | `master` | claude/claude-fable-5-2/effort not stated |
+| hst-4 | MEDIUM | The account's Codex instructions and installed skills reach every game turn, undetected | `[~]` fixed as instructed (detected and shown, not prevented); not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
 | hst-5 | LOW | A CLI that rejects one of the provider's switches is reported as "not signed in" | `[~]` fixed; not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
 
 ## Codereview — production hosting phase 1, A0–A2 (2026-12-12)

@@ -1155,7 +1155,7 @@ It also recommended running the module's real-CLI check on the host's
 Two findings, triaged by the implementing agent. Each was admitted only
 after its failure was shown, and each is fixed in its own commit:
 
-- **hst-4 (MEDIUM; Fable's G1), admitted.** The account's Codex
+- **hst-4 (MEDIUM; Fable's G1), admitted, fixed as instructed.** The account's Codex
   instructions and installed skills reach every game turn, and the provider
   neither prevents nor detects it. The target runs as the owner's account
   with its own `~/.codex`. C1's record showed `$CODEX_HOME/AGENTS.md` in the
@@ -1178,7 +1178,12 @@ after its failure was shown, and each is fixed in its own commit:
   and recommend a dedicated Codex home in the README. Turns are not refused
   because of them: refusing would limit the provider, which the owner has
   not ruled on. Whether the host's service gets its own Codex home is a host
-  question, taken to the owner.
+  question, taken to the owner. Built: the provider inspects the Codex home
+  and `~/.agents/skills` from directory listings only, logs one line per Codex
+  call naming what it found, and the Codex row in `/admin` says the same.
+  The README recommends a dedicated `CODEX_HOME`. Eight mutations were shown
+  to fail its tests, among them one that refuses turns and one that opens the
+  files.
 - **hst-5 (LOW; Fable's G2), admitted, fixed.** A CLI that rejects one of
   the switches was reported as "not signed in". Reproduced on 0.174.0 (empty
   scratch `CODEX_HOME`, no model): `codex login status --disable

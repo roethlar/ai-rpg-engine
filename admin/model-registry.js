@@ -279,5 +279,20 @@ export function codexStatusText(status) {
   const tool = failed.length > 0
     ? ` · tool check failed: ${failed.join(', ')}`
     : passed.length > 0 ? ` · tool check passed: ${passed.join(', ')}` : ' · tool check runs before the first turn';
-  return { message: `Signed in with ChatGPT${version}${tool}`, ok: failed.length === 0 };
+  const account = codexAccountFilesText(status.accountFiles);
+  return {
+    message: `Signed in with ChatGPT${version}${tool}${account ? ` · every turn also sends the model ${account}` : ''}`,
+    ok: failed.length === 0
+  };
+}
+
+// The same wording as the provider's log line (codex-provider.js,
+// describeCodexAccountFiles); the admin page cannot import that module.
+function codexAccountFilesText(files) {
+  const parts = [];
+  if (files?.agentsOverrideMd) parts.push(files.agentsMd ? 'AGENTS.override.md (used in place of its AGENTS.md)' : 'AGENTS.override.md');
+  else if (files?.agentsMd) parts.push('AGENTS.md');
+  const skills = Number.isInteger(files?.skills) ? files.skills : 0;
+  if (skills > 0) parts.push(`${skills} installed skill${skills === 1 ? '' : 's'}`);
+  return parts.length > 0 ? `the account's ${parts.join(' and ')}` : '';
 }

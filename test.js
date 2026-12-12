@@ -2250,7 +2250,8 @@ async function testModelCatalogs() {
       manualEntry: true,
       status: {
         installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
-        toolChecks: [{ requestedModel: 'default', model: 'gpt-6.2-sol', passed: true }]
+        toolChecks: [{ requestedModel: 'default', model: 'gpt-6.2-sol', passed: true }],
+        accountFiles: { agentsMd: false, agentsOverrideMd: false, skills: 0 }
       }
     }, 'The Codex status row carries only safe fields');
     assert.strictEqual(codexStatusCalls.length, 1);

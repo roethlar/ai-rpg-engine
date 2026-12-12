@@ -132,6 +132,9 @@ function safeCodexStatus(raw) {
   const authMethod = CODEX_AUTH_METHODS.has(raw?.authMethod) ? raw.authMethod : '';
   const version = safeStatusField(raw?.version, /^[0-9A-Za-z.-]*$/);
   const toolChecks = Array.isArray(raw?.toolChecks) ? raw.toolChecks.slice(0, 32) : [];
+  const skills = Number.isInteger(raw?.accountFiles?.skills) && raw.accountFiles.skills >= 0
+    ? Math.min(raw.accountFiles.skills, 9_999)
+    : 0;
   return {
     installed: raw?.installed === true,
     signedIn: raw?.signedIn === true && authMethod === 'chatgpt',
@@ -143,7 +146,12 @@ function safeCodexStatus(raw) {
         requestedModel: safeStatusField(check.requestedModel, /^[A-Za-z0-9._:-]*$/),
         model: safeStatusField(check.model, /^[A-Za-z0-9._:-]*$/),
         passed: check.passed === true
-      }))
+      })),
+    accountFiles: {
+      agentsMd: raw?.accountFiles?.agentsMd === true,
+      agentsOverrideMd: raw?.accountFiles?.agentsOverrideMd === true,
+      skills
+    }
   };
 }
 

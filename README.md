@@ -109,9 +109,21 @@ off its tools, and before the first turn on each CLI version and model it checks
 loopback endpoint and without a model call, that the request the CLI builds offers the model no
 tool. Until that check passes, the provider is unavailable for that model. The Council role's
 instruction goes in as Codex's developer instructions, the player's text on standard input; the CLI
-also runs in its read-only sandbox, with no session files. Codex still sends the model any
-`AGENTS.md` in the account's Codex home (`CODEX_HOME`, by default `~/.codex`), so keep none there.
-In `/admin` the Codex row reports install, sign-in and tool-check status without a generation.
+also runs in its read-only sandbox, with no session files. In `/admin` the Codex row reports
+install, sign-in and tool-check status without a generation.
+
+Some of the account's own Codex setup still reaches every game turn. Codex sends the model the
+`AGENTS.override.md` (or else the `AGENTS.md`) in the account's Codex home (`CODEX_HOME`, by default
+`~/.codex`), and the name and description of every skill installed there or in `~/.agents/skills`,
+besides the CLI's own bundled skills. The provider does not refuse turns for this. It names what it
+finds (never the contents) on the Codex row in `/admin` and in one server-log line per Codex call.
+To keep the account's coding-agent setup out of the game, give the service a Codex home of its own:
+an empty folder owned by the service's account, signed in once as that account with
+`CODEX_HOME=<that folder> codex login`, and `CODEX_HOME=<that folder>` in the service's
+environment, which the provider passes on. That keeps out the account's instructions, its skills
+under the Codex home, and its `config.toml`, which `codex login status` and `codex debug models`
+read because they have no `--ignore-user-config`. Skills under the account's `~/.agents/skills`
+still reach the model, since they follow `HOME`.
 
 **Fallback tier**: transient provider errors (overload, rate limit, timeout) retry once, then fail
 over per-call to the fallback assigned to that Council role. A blank stored fallback retains the
