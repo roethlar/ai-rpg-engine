@@ -511,6 +511,22 @@ settings), after `npm ci` in the clone.
   static files; `.gitignore` anchors the file to the root (`/REVISION`);
   case 7's table-less database is a non-empty SQLite file (`PRAGMA
   user_version = 1`), not a zero-byte one.
+- **A2 landed (2026-12-12).** README: a new "Hosting as a Service" section
+  (production mode, the key-free Claude Code default, `TRUST_PROXY`,
+  `/healthz`, data, backups with a backup-time inventory, the offline
+  restore check, upgrades in a staged copy, the deliberate first-time
+  database creation, and a generic systemd unit with the four start
+  checks); "Using Local Models" rewritten (the server calls Ollama; `/admin`;
+  `OLLAMA_URL` in production and for LAN addresses; `OLLAMA_HOST`); "Docker
+  Installation" reduced to the warning. Docs only: `git diff --check`
+  passes; no test reads the README. Choices where the plan was silent: the
+  unit example uses placeholder paths under `/srv/aetheria` and an example
+  account, matching no real host; the README notes that `localhost` and
+  `127.0.0.1` are different origins for the address check, and that a stop
+  ends a turn in progress (no `SIGTERM` handler). Not changed (a separate
+  finding, left for its own commit if wanted): the configuration section's
+  "production refuses to serve it without the secret" says `/admin`; in
+  fact the page is served and its API answers 403.
 
 ## Review
 
