@@ -9,7 +9,7 @@ proposed rules cover it.
 
 **Branch**: `master` (one finding per commit)
 
-**Commit**: the `fix:` commit that adds this record
+**Commit**: `f16c5f1` (the record itself was first added, held, at `ae367b4`)
 
 ## Evidence
 

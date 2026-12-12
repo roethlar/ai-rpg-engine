@@ -8,7 +8,7 @@ undoes the plan's explicit-environment, subscription-only rule.
 
 **Branch**: `master` (one finding per commit)
 
-**Commit**: the `fix:` commit that adds this record
+**Commit**: `e35148a` (the refusal while the Codex home holds a `.env`), `3a19ec6` (the check before and after every spawn, after Codex's confirmation reopened it), `e4c781a` (the account-home fallback for an unset `HOME`, under H7)
 
 ## Evidence
 

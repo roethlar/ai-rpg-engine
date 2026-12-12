@@ -10,7 +10,7 @@ and the turn.
 
 **Branch**: `master` (one finding per commit)
 
-**Commit**: the `fix:` commit that adds this record
+**Commit**: `1d08706` for the hidden-folder half (the record was first added, held, at `ae367b4`); the scan's order and depth followed as hst-23 (`b60a076`)
 
 ## Evidence
 

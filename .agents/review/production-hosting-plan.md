@@ -1657,3 +1657,26 @@ the Claude Code provider shares. It found two defects, triaged by the implementi
   three failed with the retry timing out. The deadline is now 5,000 ms. At
   3,000 ms one of six still failed; at 5,000 ms none did. The assertions are
   unchanged, and the suite takes about four seconds longer.
+- **Over-budget skills, a parity gap for the owner (Fable's note).** The
+  skills that do not fit hst-14's argument budget, and any root whose scan
+  stops early (hst-23), stay selectable by `$name`. "H7 applied" listed only
+  their cost (hst-20). Under H7 this is a way Codex is less isolated than
+  Claude Code, with no switch to close it. Like hst-22, it is the owner's own
+  Codex files reaching a turn, so it goes to the owner with hst-22. The
+  provider counts them in `/admin` and the log.
+- **hst-22's option 2, corrected.** Its reason now cites the owner's standing
+  rule, relayed by the orchestrating session: no limit on what a feature can
+  do is built in unless the owner asked for it or ruled on it. Refusing turns
+  would be such a limit, so it is the owner's decision. The earlier record
+  cited an unrecorded instruction.
+- **Record corrections.** The Commit lines of hst-21 (`f16c5f1`) and hst-18
+  (`1d08706`) named "the commit that adds this record", but both records
+  were first added at `ae367b4`. hst-8's line now says which of `e35148a`,
+  `3a19ec6` and `e4c781a` did what.
+- **The target host today** (read by the orchestrating session on
+  2026-12-12, no credential read; relayed): Codex 0.165.0; no `/etc/codex`;
+  no `AGENTS.md`, `AGENTS.override.md` or `.env` in the account's Codex home;
+  the account's `~/.codex/skills` holds 5 `SKILL.md` files in 72 entries; no
+  `~/.agents/skills`. So neither hst-22 nor the over-budget case arises
+  there today, and the `.env` refusal does not apply. The orchestrating
+  session has asked the owner whether to accept both.

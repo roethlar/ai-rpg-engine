@@ -31,7 +31,7 @@ dispositions and the assessment of the owner's question are in `.agents/review/p
 | hst-19 | MEDIUM | The host check gave all models one game turn's deadline | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-20 | MEDIUM | Large skill inventories block the event loop | `[x]` accepted residual under H7 (a cost of the built exclusions); not fixed | none | codex/gpt-6.2-astra/xhigh |
 | hst-21 | HIGH | Skills above the working folder (under `/tmp`) reach game turns | `[~]` fixed under H7 (Claude Code is not exposed); not re-reviewed | `master` | implementing agent |
-| hst-22 | MEDIUM | Under H7 the account's AGENTS.md reaches every Codex turn; no switch keeps it out | `[ ]` open: no fix within H7; asked of the orchestrating session | none | implementing agent |
+| hst-22 | MEDIUM | Under H7 the account's AGENTS.md reaches every Codex turn; no switch keeps it out | `[ ]` open: no fix within H7; with the owner, with the over-budget skills; absent on the target host today | none | implementing agent |
 
 ## Codereview — Codex over the hosting work, A0–A5 (2026-12-12)
 

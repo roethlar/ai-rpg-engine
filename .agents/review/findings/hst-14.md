@@ -70,3 +70,11 @@ Reviewer: codex / gpt-6.2-astra / xhigh / not stated — as in `hst-11`. Codex's
 request to remove the dependency on one growing argument cannot be met with these CLIs. The
 argument is bounded instead, and what is left out is reported. An inventory above the limit is
 covered.
+
+## Under H7 (2026-12-12)
+
+The skills that do not fit the budget stay selectable by a player's `$name`. Under H7 that is a way
+Codex is less isolated than Claude Code: `--disable-slash-commands` turns all of Claude Code's skills
+off, and Codex has no switch for all skills. No fix fits within H7, so it goes to the owner with hst-22.
+In both, the owner's own Codex files can reach a turn. On the target host today, the account has 5
+skills, far below the budget. Fable's review of H7's application noted this.

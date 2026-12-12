@@ -8,7 +8,7 @@ that bundles a `node_modules`, a virtualenv or a dataset.
 
 **Branch**: `master` (one finding per commit)
 
-**Commit**: the `fix:` commit that adds this record
+**Commit**: `b60a076`
 
 ## Evidence
 

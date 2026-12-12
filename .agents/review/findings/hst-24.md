@@ -7,7 +7,7 @@ developer's or host's own Codex home: a `.env` there failed the suite.
 
 **Branch**: `master` (one finding per commit)
 
-**Commit**: the `fix:` commit that adds this record
+**Commit**: `3a5fcff`
 
 ## Evidence
 

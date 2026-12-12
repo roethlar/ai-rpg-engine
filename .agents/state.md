@@ -79,9 +79,20 @@ to `docs/history/state-archive.md`.
   - Open: hst-22, the account's own `AGENTS.md` reaching every Codex turn with no switch to stop
     it; it needs a ruling.
 
-  Next: Fable and Codex re-review, and the orchestrating session takes hst-22 to the owner. Then
-  phase 2, which includes running `codexPreflight` on the host's own CLI (0.165.0) before players
-  use it.
+  Fable reviewed `ae367b4..e698eba`. It confirmed the three fixes and the accepted residuals, and
+  found two defects, both fixed and not re-reviewed:
+  - hst-23, the skill scan now walks in the CLI's own order and depth and reports a scan that
+    stopped early;
+  - hst-24, the end-to-end test now has a scratch home.
+
+  Also fixed: hst-25, that test's load-sensitive deadline. The over-budget skills (hst-14) are
+  recorded as a parity gap that goes to the owner with hst-22. On the target host today (read by
+  the orchestrating session, no credential read) neither arises: Codex 0.165.0, no `/etc/codex`,
+  no `AGENTS.md`, `AGENTS.override.md` or `.env` in the account's Codex home, and 5 skills.
+
+  Next: Codex's confirmation of the fixes; the owner's answer on hst-22 and the over-budget skills
+  (asked by the orchestrating session). Then phase 2, which includes running `codexPreflight` on
+  the host's own CLI (0.165.0) before players use it.
   The 2026-12-12 decision records the key-rights auth workstream as
   next. The host side lives in the owner's private host-configuration repository, never here
   (public mirror). Hosting does not make the game shipped or validated. Open item, not hosting
