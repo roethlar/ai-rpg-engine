@@ -182,13 +182,17 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
 - `200 {"ok":true,"revision":R}` when the database probe resolves within the
   timeout; `503 {"ok":false,"revision":R}` when it rejects or times out. No
   error text, configuration, provider status, path or secret in the body.
-- Probe: `app.locals.healthProbe`, default `() => db.get('SELECT 1 AS ok')`;
-  timeout `app.locals.healthTimeoutMs`, default 2000 (shorter than the 5 s a
-  caller should allow; A2 says so). Both overridable for tests only. At most
-  one probe is outstanding: a request arriving while a probe is pending
-  waits on that same promise (with its own timeout) instead of queuing
-  another database read behind application work; the shared promise is
-  cleared when it settles.
+- Probe: `app.locals.healthProbe`, default `() => db.get(HEALTH_PROBE_SQL)`
+  with `export const HEALTH_PROBE_SQL = 'SELECT id FROM campaigns LIMIT 1'`:
+  it reads an application table, so an initialized empty database passes and
+  a missing or unreadable `campaigns` table fails. Timeout
+  `app.locals.healthTimeoutMs`, default 2000 (shorter than the 5 s a caller
+  should allow; A2 says so). Both overridable for tests only. At most one
+  probe is outstanding: a request arriving while a probe is pending waits on
+  that same promise (with its own timeout) instead of queuing another
+  database read behind application work; the shared promise is cleared when
+  it settles, so a stalled read keeps answering 503 until it settles and the
+  next request after that starts a fresh probe.
 - `R`: `export function readRevision(appDir)` returns the trimmed content of
   `<appDir>/REVISION` when it matches `^[0-9a-f]{40}$`, else `null`; read once
   at module load into `app.locals.revision`. Deploy tooling writes `REVISION`
@@ -198,14 +202,18 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   200, `ok: true`, `no-store`; (2) `readRevision` on a temp dir: valid SHA →
   the SHA, malformed or missing → `null`; the route echoes
   `app.locals.revision`; (3) a rejecting probe → 503, `ok: false`, body has
-  exactly the two keys; (4) a never-settling probe with `healthTimeoutMs` 50 →
-  503 within one second; (5) five concurrent requests while one probe is
-  pending call the probe once; after it settles, the next request calls it
-  again; (6) a probe that resolves after 30 ms with `healthTimeoutMs` 200 →
-  200. Restore `app.locals` after each test.
+  exactly the two keys; (4) a test-controlled deferred probe with
+  `healthTimeoutMs` 50: the first request answers 503 within one second;
+  four more requests while it is still pending also answer 503 and the
+  probe has been called once; then resolve it, and the next request calls
+  the probe again and answers 200; (5) a probe that resolves after 30 ms
+  with `healthTimeoutMs` 200 → 200; (6) `HEALTH_PROBE_SQL` run through a
+  separate `sqlite3.Database` on temp files: an empty file rejects (no such
+  table), a file with an empty `campaigns` table resolves. Each test
+  restores `app.locals` and ends with no probe pending.
 - Bite proof: remove the route → (1) fails; make the handler answer 200
   regardless of the probe → (3) and (4) fail; start a new probe per request
-  → (5) fails; restore.
+  → (4) fails; set the SQL back to `SELECT 1` → (6) fails; restore.
 - Verify: `node test.js`; `git diff --check`.
 
 ### A2 — README hosting guidance
@@ -222,10 +230,15 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   within about 2 s); what `data/` holds and that it may be a symlink to a
   persistent directory; backup: the database the service actually uses (the
   service environment's `RPG_DB_PATH` when set, else `data/rpg_engine.db`)
-  together with `data/audio` and `data/images`, taken as one unit — either a
-  copy of the whole stopped data folder, or a filesystem snapshot, or
-  `sqlite3 <that database> ".backup <file>"` with the media copied in the
-  same stop — and a restore checked by opening a known campaign; upgrade
+  together with `data/audio` and `data/images`, taken as one unit in one
+  stop. A copy of the stopped data folder (or a snapshot of it) is enough
+  only when that database is inside it; otherwise also copy the database
+  (with its `-wal` and `-shm`, or `sqlite3 <that database> ".backup
+  <file>"`). Check a restore in isolation: put the restored database and
+  media in a new folder, start a second instance on another port with
+  `RPG_DB_PATH` pointing at the restored database and `data` at the
+  restored media, the live ones out of its reach, and open a known
+  campaign and one of its saved narrations or images; upgrade
   (`npm ci`, `node test.js` in a directory without `.env`, `npm prune
   --omit=dev`, then restart; copy the data first because migrations run at
   start and are not reversible); a generic systemd unit example whose
@@ -243,19 +256,27 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
 
 ### A3 — Docker build context and Compose
 
-- New `.dockerignore`: `.env`, `.env.*`, `data/`, `*.db`, `*.db-journal`,
-  `*.db-wal`, `*.db-shm`, `.git`, `node_modules`, `desktop/src-tauri/target`,
-  `.claude/settings.local.json`, `.agents/review/harnesses.local.json`,
-  `REVISION`.
-- `docker-compose.yml`: add `ADMIN_SECRET=${ADMIN_SECRET:-}` and
-  `TRUST_PROXY=${TRUST_PROXY:-}` to `environment`. No other change; the
-  required `ACCESS_SECRET` stays.
+- New `.dockerignore` as an allowlist, so nothing local can enter the image
+  wherever it is stored (a relocated database, `.env`, Git history): `*`,
+  then `!package.json`, `!package-lock.json`, `!*.js`, `!public/`,
+  `!admin/`. The runtime needs only those (`server.js` and its root-level
+  modules, `public/`, `admin/`); the image's `npm install --omit=dev` uses
+  the two package files.
+- `docker-compose.yml`: today the container reads the checkout's `.env`
+  only because `COPY . .` puts it in the image. Replace that with runtime
+  configuration: `env_file: [{ path: .env, required: false }]` (Compose 2.24
+  or later), so every setting in `.env` (custom and image endpoints, xAI and
+  other keys, per-role settings) reaches the container without being in the
+  image; add `ADMIN_SECRET=${ADMIN_SECRET:-}` and
+  `TRUST_PROXY=${TRUST_PROXY:-}` to `environment`. The required
+  `ACCESS_SECRET` stays.
 - Verify: `git diff --check`. Not runnable here (no container runtime on the
-  authoring host): `docker compose config`, and a build from a checkout
-  holding a dummy `.env` and `data/marker` followed by
-  `docker run --rm <image> ls -a /usr/src/app /usr/src/app/data`, which must
-  show neither; say so in the commit and leave that check to the first
-  Docker host.
+  authoring host), so the commit says so and the first Docker host runs:
+  `docker compose config`; a build from a checkout holding a dummy `.env`
+  (with a dummy `CUSTOM_ENDPOINT_URL`), `data/marker` and a dummy database
+  at `storage/campaign.sqlite`; `docker run --rm <image> find /usr/src/app
+  -maxdepth 2 -not -path '*/node_modules*'` shows none of the three; and
+  `docker compose run --rm aetheria-gm env` shows the dummy endpoint.
 
 ### A4 — Open-access production mode (only if H1 = (b); native only)
 
@@ -309,3 +330,21 @@ approval of the plan is what approves them.
   MEDIUM: probe and caller deadlines; MEDIUM: Compose cannot select open
   mode) — admitted, each the same defect as a material change above, and
   repaired in this plan; no code exists yet.
+- Second pass, openreview codex (`gpt-6.2-astra` @ xhigh, as above) over
+  `24f32fb244fbe65b6a8f2dc7e9b4d0687dccfcb5..9b2711f60275427d1359a9a299cb4ba79b862453`
+  (the whole change, same neutral question): acceptable_with_changes;
+  2026-12-11 23:50:20–23:53:39 UTC; resolved model not reported; capability
+  proof succeeded; every command a read. Material changes, all adopted:
+  (1) every backup method covers the effective database and the media, and
+  a restore is checked in isolation — A2 (a folder copy only when the
+  database is inside it; a second instance on the restored copies);
+  (2) provider settings reach the container at runtime once `.env` leaves
+  the image — A3 (`env_file` with `required: false`); (3) an explicit set
+  of runtime files in the build context — A3's allowlist `.dockerignore`;
+  (4) readiness reads an application table and recovers after a timed-out
+  probe — A1 (`HEALTH_PROBE_SQL`, test 4's deferred probe, test 6). Findings:
+  five (HIGH: a folder backup can omit a relocated database; HIGH:
+  excluding `.env` drops settings Compose never passes; HIGH: the exclusion
+  list misses relocated databases; MEDIUM: `SELECT 1` passes without a
+  campaign table; MEDIUM: a never-settling test probe poisons later tests)
+  — admitted, each the same defect as a change above, repaired in this plan.
