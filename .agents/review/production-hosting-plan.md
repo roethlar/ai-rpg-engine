@@ -194,8 +194,9 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   `app.locals.healthTimeoutMs`, default 2000 (shorter than the 5 s a caller
   should allow; A2 says so). Both overridable for tests only. One timed
   result per database read: when no read is pending, a request starts one
-  and stores `timed = Promise.race([read, deadline])` (the deadline settles
-  as "timed out" after `healthTimeoutMs`); every request while that read is
+  and stores `timed = Promise.race([read, deadline])`, where `deadline =
+  app.locals.healthDeadline(healthTimeoutMs)` (default: a timer that
+  settles as "timed out"; overridable for tests only); every request while that read is
   pending awaits the same `timed`, so after the deadline later polls answer
   503 at once and attach nothing new to the stalled read; when the read
   itself settles, the stored entry is cleared and the next request starts a
@@ -210,10 +211,13 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   the SHA, malformed or missing → `null`; the route echoes
   `app.locals.revision`; (3) a rejecting probe → 503, `ok: false`, body has
   exactly the two keys; (4) a test-controlled deferred probe with
-  `healthTimeoutMs` 50: the first request answers 503 within one second;
-  four more requests after the deadline, while the read is still pending,
-  each answer 503 within 20 ms, and the probe has been called once; then
-  resolve it, and the next request calls the probe again and answers 200; (5) a probe that resolves after 30 ms
+  a test-controlled deadline (`app.locals.healthDeadline`, default a
+  `healthTimeoutMs` timer; the test supplies a promise it settles itself):
+  the first request is pending until the test expires the deadline, then
+  answers 503; four more requests while the read is still pending each
+  answer 503 without the test expiring anything again, and the probe has
+  been called once; then resolve the read, and the next request calls the
+  probe again and answers 200 (no wall-clock thresholds); (5) a probe that resolves after 30 ms
   with `healthTimeoutMs` 200 → 200; (6) `HEALTH_PROBE_SQL` run through a
   separate `sqlite3.Database` on temp files: an empty file rejects (no such
   table), a file with an empty `campaigns` table resolves. Each test
@@ -245,11 +249,14 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   media in a new folder, start a second instance on another port with
   `RPG_DB_PATH` pointing at the restored database and `data` at the
   restored media, the live ones out of its reach and no provider or voice
-  settings in its environment, and open a known campaign; for media, never
-  play a narration in that instance (a missing manifest makes the app
-  synthesize a new one when a voice provider is configured): record the
-  checksum of one saved segment or image before the backup and compare it
-  with the restored file, read directly; upgrade
+  settings in its environment. Compare offline against a record made when
+  the backup was taken: campaign and turn counts and a list of the media
+  files with their checksums. Zero campaigns and an empty media list are
+  valid results (a new install, or procedural art only). Never play a
+  narration to check it (a missing manifest makes the app synthesize a new
+  one when a voice provider is configured); read the files. A non-empty
+  restore is exercised separately with a disposable instance holding the
+  imported `test-fixtures/campaign-bundle-v1.json`; upgrade
   (`npm ci`, `node test.js` in a directory without `.env`, `npm prune
   --omit=dev`, then restart; copy the data first because migrations run at
   start and are not reversible); a generic systemd unit example whose
@@ -270,14 +277,20 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
 Independent of hosting on the owner's server (which runs natively); it makes
 the documented Docker path safe.
 
-- The image is built from the committed tree, never from the working
-  folder: `package.json` gains `"docker:build": "git archive --format=tar
-  HEAD | docker build -t aetheria-gm:local -"`, and `docker-compose.yml`
-  uses `image: aetheria-gm:local` instead of `build: .`. Untracked files
-  (a local database anywhere, `.env`, scratch scripts in `admin/` or
-  `public/`) therefore never reach the image. A `.dockerignore` allowlist
-  (`*`, then `!package.json`, `!package-lock.json`, `!*.js`, `!public/`,
-  `!admin/`) also guards a plain `docker build .`.
+- The image is built only from the committed tree. A tracked file
+  `BUILD_SOURCE` holds `$Format:%H$` and `.gitattributes` marks it
+  `export-subst`, so `git archive` writes the commit id into it and a
+  working folder keeps the placeholder. The Dockerfile copies `BUILD_SOURCE`
+  first and refuses to continue unless it holds a 40-hex id ("Build the
+  image with npm run docker:build (from the committed tree)"), before
+  `COPY . .` can take anything else; after that copy it writes the id to
+  `REVISION`, so `/healthz` names the commit in Docker too. `package.json`
+  gains `"docker:build": "git archive --format=tar HEAD | docker build -t
+  aetheria-gm:local -"`; `docker-compose.yml` uses `image:
+  aetheria-gm:local` instead of `build: .`. Untracked files (a local
+  database anywhere, `.env`, scratch files in `admin/` or `public/`)
+  therefore never reach an image, and a plain `docker build .` fails with
+  that message.
 - `docker-compose.yml`, runtime configuration instead of the copied `.env`:
   `env_file: [{ path: .env, required: false }]` (Compose 2.24 or later), so
   every setting in `.env` (custom and image endpoints, xAI and other keys,
@@ -291,20 +304,27 @@ the documented Docker path safe.
 - README "Docker Installation": `npm run docker:build`, then
   `docker compose up -d`; the image has no Claude Code; open mode (A4) is
   not offered through Compose.
-- Verify: `git diff --check`; `node -e` parse of `package.json`. Not
-  runnable here (no container runtime on the authoring host), so the commit
-  says so and the first Docker host runs, from a checkout holding a dummy
-  `.env` (a dummy `CUSTOM_ENDPOINT_URL` and `ADMIN_SECRET`, and
-  `RPG_DB_PATH=/tmp/x.sqlite`), untracked `admin/scratch.db`,
-  `public/scratch.txt`, `local-config.js` and `data/marker`:
-  `docker compose config`; `npm run docker:build`; `docker run --rm
-  aetheria-gm:local find /usr/src/app -maxdepth 2 -not -path
-  '*/node_modules*'` shows none of the untracked files and no `.env`;
-  `docker compose up -d`, create a campaign, `docker compose down` and `up
-  -d` again: the campaign is still listed (the pinned path, not
-  `/tmp/x.sqlite`); `POST /api/admin/verify` answers 401 with a wrong
-  password and 200 with the dummy `ADMIN_SECRET`; `docker compose exec
-  aetheria-gm printenv CUSTOM_ENDPOINT_URL` shows the dummy endpoint.
+- Verify: `git diff --check`; `node -e` parse of `package.json`; `git
+  archive HEAD BUILD_SOURCE | tar -xO` prints the commit id, while the
+  working copy still holds the placeholder. Not runnable here (no container
+  runtime on the authoring host), so the commit says so and the first
+  Docker host runs, from a checkout holding a dummy `.env`
+  (`ACCESS_SECRET` and `ADMIN_SECRET` dummies, a dummy
+  `CUSTOM_ENDPOINT_URL`, and `RPG_DB_PATH=/tmp/x.sqlite`) and untracked
+  `admin/scratch.db`, `public/scratch.txt`, `local-config.js` and
+  `data/marker`: `docker build .` fails with the message; `docker compose
+  config`; `npm run docker:build`; `docker run --rm aetheria-gm:local find
+  /usr/src/app -maxdepth 2 -not -path '*/node_modules*'` shows none of the
+  untracked files and no `.env`; with a disposable volume
+  (`COMPOSE_PROJECT_NAME` set to a scratch name), `docker compose up -d`,
+  import `test-fixtures/campaign-bundle-v1.json` with `POST
+  /api/campaigns/import` and the dummy host token (no model call), note its
+  campaign id and title ("Shadows of the Sunken Sands"), `docker compose
+  down` and `up -d` again: the same id and title are listed (the pinned
+  path, not `/tmp/x.sqlite`); `POST /api/admin/verify` answers 401 with a
+  wrong password and 200 with the dummy `ADMIN_SECRET`; `docker compose exec
+  aetheria-gm printenv CUSTOM_ENDPOINT_URL` shows the dummy endpoint;
+  `GET /healthz` names the commit; then `docker compose down -v`.
 
 ### A4 — Open-access production mode (only if H1 = (b); native only)
 
@@ -394,3 +414,20 @@ approval of the plan is what approves them.
   regenerate it; MEDIUM: a stalled probe gains a callback per poll; LOW:
   the Facts misdescribed `/admin` in Compose) — admitted; the first four are
   the changes above, the fifth is corrected in Facts.
+- Fourth pass, openreview codex (`gpt-6.2-astra` @ xhigh, as above) over
+  `24f32fb244fbe65b6a8f2dc7e9b4d0687dccfcb5..d9999ab34d184cbbce252380e8df7214a70f42df`:
+  acceptable_with_changes; 2026-12-12 00:23:38–00:26:52 UTC; resolved model
+  not reported; capability proof succeeded; every command a read. Material
+  changes, all adopted: (1) a self-contained Docker persistence check —
+  dummy secrets, a disposable volume and the committed import fixture
+  instead of creating a campaign (which calls a model) — A3; (2) one
+  accepted build input — A3's `BUILD_SOURCE` guard makes the committed
+  archive the only way to build (a plain `docker build .` fails; the
+  allowlist `.dockerignore` is no longer needed); (3) restores checked
+  offline against a record made at backup time, empty counts and media
+  valid — A2; (4) a controlled deadline instead of a 20 ms timing in test 4
+  — A1. Findings: four (HIGH: the persistence check needs live campaign
+  generation; HIGH: a plain build can package scratch files; MEDIUM: the
+  drill assumes campaigns and media exist; MEDIUM: a timing threshold can
+  reject a healthy release under load) — admitted, the same as the changes
+  above, repaired in this plan.
