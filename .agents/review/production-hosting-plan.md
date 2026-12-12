@@ -472,6 +472,26 @@ Not to be built. The design reviewed before the ruling, kept for the record:
 - On each owner ruling: record its wording here and, if durable, in
   `.agents/decisions.md`.
 
+## Implementation record
+
+Phase 1 (build), under the owner's 2026-12-12 go (Status). Each slice is one
+commit; the suite runs as `env -i PATH=/usr/bin:/bin HOME=<scratch>
+LANG=C.UTF-8 node test.js` from the repository root (no `.env`, no provider
+settings), after `npm ci` in the clone.
+
+- **A0 landed (2026-12-12).** `isEntryPoint(argv1, moduleUrl)` in
+  `server.js` and the guard calling it; `testEntryPointGuard` in `test.js`
+  (the helper cases, and `node <tmp>/repo-link/server.js` through a
+  symlinked folder, which must fail on the production secret check). The
+  suite passes on Node 26.14.0. Shown to bite, each restored: (1) the old
+  `path.resolve(argv1) === fileURLToPath(moduleUrl)` comparison inside
+  `isEntryPoint` fails "A path through a symlinked folder names the
+  module"; (1b) the same with that assertion skipped fails the
+  child-process case (the child exits 0 without starting); (2)
+  `isEntryPoint` kept and the old comparison wired back into the guard
+  fails the child-process case. Choice where the plan was silent: the test
+  also checks a module URL whose file is missing (`false`).
+
 ## Review
 
 Dispatched on the orchestrating session's instruction for this work, which

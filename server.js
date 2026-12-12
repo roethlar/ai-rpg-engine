@@ -1313,8 +1313,20 @@ export async function startServer(port = PORT) {
   });
 }
 
-const isMainModule = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMainModule) {
+// True when `argv1` (the script Node was asked to run) is this module. Both
+// sides are compared as real paths: Node gives a module its real path but
+// leaves argv[1] as typed, so `node /path/through/a/symlink/server.js` must
+// still count as the entry point.
+export function isEntryPoint(argv1, moduleUrl) {
+  if (!argv1) return false;
+  try {
+    return fs.realpathSync(path.resolve(argv1)) === fs.realpathSync(fileURLToPath(moduleUrl));
+  } catch {
+    return false;
+  }
+}
+
+if (isEntryPoint(process.argv[1], import.meta.url)) {
   startServer().catch(err => {
     console.error('\n❌ CRITICAL: Failed to initialize SQLite database:', err);
     process.exit(1);

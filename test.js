@@ -7231,6 +7231,61 @@ async function testCampaignContext() {
   assert.strictEqual(mcpRouterSource.includes('readCampaignMemories(args.campaign_id'), true);
 }
 
+// -------------------------------------------------------------
+// Server entry point through symlinked paths (hosting plan A0)
+// -------------------------------------------------------------
+async function testEntryPointGuard() {
+  console.log(' - Running server entry-point guard tests...');
+  const { spawnSync } = await import('child_process');
+  const { fileURLToPath, pathToFileURL } = await import('url');
+  const { isEntryPoint } = await import('./server.js');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-entry-'));
+  try {
+    const realDir = path.join(tmp, 'real');
+    fs.mkdirSync(realDir);
+    const realFile = path.join(realDir, 'server.js');
+    const otherFile = path.join(realDir, 'other.js');
+    fs.writeFileSync(realFile, '');
+    fs.writeFileSync(otherFile, '');
+    const linkDir = path.join(tmp, 'link');
+    fs.symlinkSync(realDir, linkDir, 'dir');
+    const moduleUrl = pathToFileURL(realFile).href;
+
+    assert.strictEqual(isEntryPoint(path.join(linkDir, 'server.js'), moduleUrl), true,
+      'A path through a symlinked folder names the module');
+    assert.strictEqual(isEntryPoint(realFile, moduleUrl), true, 'The real path names the module');
+    assert.strictEqual(isEntryPoint(otherFile, moduleUrl), false, 'Another file is not the module');
+    assert.strictEqual(isEntryPoint('', moduleUrl), false, 'An empty argv[1] is not the module');
+    assert.strictEqual(isEntryPoint(undefined, moduleUrl), false, 'A missing argv[1] is not the module');
+    assert.strictEqual(isEntryPoint(path.join(realDir, 'missing.js'), moduleUrl), false,
+      'A missing file is not the module');
+    assert.strictEqual(isEntryPoint(realFile, pathToFileURL(path.join(realDir, 'gone.js')).href), false,
+      'A module whose file is missing is not the entry point');
+
+    // The guard itself, through Node: `node <tmp>/repo-link/server.js`, where
+    // repo-link is a symlink to this repository, from a fresh folder (no .env),
+    // with only PATH, production mode and a scratch database, and no
+    // ACCESS_SECRET. Reaching startServer() fails its production check before
+    // any port opens; the old guard exited 0 without starting.
+    const repoLink = path.join(tmp, 'repo-link');
+    fs.symlinkSync(path.dirname(fileURLToPath(import.meta.url)), repoLink, 'dir');
+    const cwd = path.join(tmp, 'cwd');
+    fs.mkdirSync(cwd);
+    const child = spawnSync(process.execPath, [path.join(repoLink, 'server.js')], {
+      cwd,
+      env: { PATH: process.env.PATH || '', NODE_ENV: 'production', RPG_DB_PATH: path.join(tmp, 'child.db') },
+      encoding: 'utf8',
+      timeout: 60000,
+      killSignal: 'SIGKILL'
+    });
+    assert.notStrictEqual(child.status, 0, 'Started through a symlinked path, server.js reaches startServer()');
+    assert.ok(child.stderr.includes('ACCESS_SECRET is required in production'),
+      'The symlinked start fails on the production secret check, proving startServer() ran');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 // Run all test functions
 async function runAll() {
   try {
@@ -7299,6 +7354,7 @@ async function runAll() {
     await testFallbackTiering();
     await testProviderEndpointPin();
     await testTaskQueueSerialization();
+    await testEntryPointGuard();
     const { runRulesStoreTests } = await import('./test-rules-store.mjs');
     await runRulesStoreTests();
     const { runClassCreationTests } = await import('./test-class-creation.mjs');
