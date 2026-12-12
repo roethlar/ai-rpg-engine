@@ -1053,12 +1053,15 @@ fixed in its own commit with a record in `.agents/review/findings/`:
   the first link. Fixed with `'junction'`, which POSIX ignores: the
   emulated run passes, and A0's guard test still fails against the old
   comparison. Not run on Windows.
-- **hst-2 (LOW), admitted.** The README's example unit pins and checks
+- **hst-2 (LOW), admitted, fixed.** The README's example unit pins and checks
   `RPG_DB_PATH` but not production mode or the two secrets, so a unit
   copied with a settings file lacking `NODE_ENV` starts open and reports
   healthy, contrary to H1. Shown on loopback: with no `NODE_ENV` and no
   secrets, `/healthz`, `/api/campaigns` and `/api/admin/settings` all
-  answered 200.
+  answered 200. Fixed: the unit sets `NODE_ENV=production` and checks, before
+  each start, production mode and both secrets in the environment the service
+  really gets. The check's command passes only then (seven cases run), and
+  `systemd-analyze verify` accepts the unit.
 - **hst-3 (LOW), admitted.** The first-time database command does not say
   to run it as the service's account. Shown by giving a database made with
   that command the permissions a root-made one has for the service account

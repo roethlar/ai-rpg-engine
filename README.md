@@ -303,7 +303,8 @@ an empty game. An initialized game with no campaigns is valid.
 
 **An example systemd unit.** The paths are examples: the app in
 `/srv/aetheria/app` (a real folder, run as `node server.js` from it), its
-`data` a link to `/srv/aetheria/data`, settings in `/etc/aetheria/aetheria.env`.
+`data` a link to `/srv/aetheria/data`, settings (the two secrets among them) in
+`/etc/aetheria/aetheria.env`.
 
 ```ini
 [Unit]
@@ -319,9 +320,13 @@ Type=simple
 User=aetheria
 WorkingDirectory=/srv/aetheria/app
 EnvironmentFile=/etc/aetheria/aetheria.env
+Environment=NODE_ENV=production
 Environment=RPG_DB_PATH=/srv/aetheria/data/rpg_engine.db
-# EnvironmentFile= overrides Environment=, so check the value the service
-# really gets; a settings file naming another database fails the start.
+# EnvironmentFile= overrides Environment=, so check the values the service
+# really gets. Without production mode the game would start with no access
+# check and an open admin API while /healthz reported it healthy.
+ExecStartPre=/bin/sh -c 'test "$$NODE_ENV" = production && test -n "$$ACCESS_SECRET" && test -n "$$ADMIN_SECRET"'
+# A settings file naming another database fails the start.
 ExecStartPre=/bin/sh -c 'test "$$RPG_DB_PATH" = /srv/aetheria/data/rpg_engine.db'
 # Refuse to start without the database and its game schema, before the
 # app's own start-up migrations could create an empty one.
