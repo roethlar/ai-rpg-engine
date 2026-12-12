@@ -4,7 +4,7 @@
 `OPENAI_PROJECT` …) reaches the CLI although the provider passes it only four variables, which
 undoes the plan's explicit-environment, subscription-only rule.
 
-**Status**: Fixed (not re-reviewed)
+**Status**: Reopened by Codex's confirmation (partly closed); fixed again (not re-reviewed)
 
 **Branch**: `master` (one finding per commit)
 
@@ -74,3 +74,18 @@ Each of these fails `testDotenv`, and each was restored:
 
 Reviewer: codex / gpt-6.2-astra / xhigh / not stated — as in `hst-6`. Codex's finding K3. Its
 suggested fail-closed check, without reading the file, was adopted.
+
+## Reopened (Codex's confirmation over `e6360a1..542376b`)
+
+**Residual:** a `.env` created after the call's single initial check reached a later child, since
+every native process loads it at its own start. (The host-check recipe that bypassed the guard is
+hst-13.)
+
+**Fix:** the guard moved into the runner every spawn goes through. It checks before each spawn, so
+no child starts while one is present, and after each spawn exits, discarding the output of a child
+that may have loaded one. The call-start check became redundant and was removed: the first spawn's
+pre-check covers it.
+
+**Test:** a `.env` planted between spawns stops the next one from starting. One planted while the
+generation runs discards that generation's reply. Removing either check fails the tests: the
+pre-check through "before any CLI run", the post-check through the generation case.

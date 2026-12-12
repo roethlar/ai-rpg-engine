@@ -1395,3 +1395,10 @@ read. One commit per item.
   - **Test:** a login switched right after status said ChatGPT is refused by
     the generation's own run, with no probe in that call. Two mutations fail
     it.
+- **hst-8 (K3 residual), reopened, fixed again.**
+  - **The residual:** a `.env` created after the call's initial check
+    reached a later child.
+  - **Fix:** the guard now runs in the runner every spawn goes through. It
+    checks before each spawn, and after each spawn exits, discarding that
+    child's output. The call-start check was folded into it.
+  - **Guard proof:** removing either check fails the tests.

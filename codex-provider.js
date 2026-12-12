@@ -963,17 +963,25 @@ export function describeCodexAccountFiles(files) {
   return files?.agentsMd ? "the account's AGENTS.md" : '';
 }
 
+// Every native process loads <Codex home>/.env when it starts (hst-8), so the
+// check guards each spawn: before it, and after it exits, when the output of a
+// child that may have loaded one is discarded.
 function makeRunner({ runner, executable, childEnv, cwd, deadline }) {
-  return async (args, stdin = '', workingDirectory = cwd) => boundedRunnerResult(await runner({
-    executable,
-    args,
-    stdin,
-    env: childEnv,
-    cwd: workingDirectory,
-    shell: false,
-    timeoutMs: Math.max(1, deadline - Date.now()),
-    maxOutputBytes: MAX_OUTPUT_BYTES
-  }));
+  return async (args, stdin = '', workingDirectory = cwd) => {
+    await requireNoDotenv(childEnv);
+    const result = await runner({
+      executable,
+      args,
+      stdin,
+      env: childEnv,
+      cwd: workingDirectory,
+      shell: false,
+      timeoutMs: Math.max(1, deadline - Date.now()),
+      maxOutputBytes: MAX_OUTPUT_BYTES
+    });
+    await requireNoDotenv(childEnv);
+    return boundedRunnerResult(result);
+  };
 }
 
 async function requireVersion(run) {
@@ -1014,7 +1022,7 @@ export async function callCodex({
   const executable = resolveCodexExecutable(env);
   const childEnv = codexChildEnv(env);
   const deadline = Date.now() + codexTimeoutMs(env);
-  await requireNoDotenv(childEnv);
+  // The .env guard runs before (and after) every spawn: makeRunner.
   await requireNoSystemPolicyConflict(systemConfigFiles);
   const cwd = await mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-'));
   const run = makeRunner({ runner, executable, childEnv, cwd, deadline });

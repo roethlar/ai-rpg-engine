@@ -1209,6 +1209,28 @@ async function testDotenv(m) {
       'A folder named .env is not loaded by the CLI and does not refuse');
     fs.rmSync(dotenv, { recursive: true });
 
+    // hst-8 reopened: a .env appearing later is caught before the next spawn,
+    // and one appearing while a child runs discards that child's output.
+    for (const [stage, label] of [['login', 'before the next spawn'], ['generate', 'after the generation, discarding it']]) {
+      m.resetCodexToolChecks();
+      const late = fakeCli();
+      const planting = async spec => {
+        const result = await late.runner(spec);
+        const isGeneration = spec.args[0] === 'exec' && !argValue(spec.args, 'model_providers.aetheria_tool_check.base_url');
+        if ((stage === 'login' && spec.args[0] === 'login') || (stage === 'generate' && isGeneration)) {
+          fs.writeFileSync(dotenv, 'OPENAI_API_KEY=PRIVATE_SYNTHETIC_KEY\n');
+        }
+        return result;
+      };
+      await assert.rejects(m.callCodex({ prompt: 'x', env, runner: planting }), refused, `A .env created mid-call is refused ${label}`);
+      if (stage === 'login') {
+        assert.deepStrictEqual(late.calls.map(call => call.args[0]), ['--version', 'login'], 'No spawn after it appeared');
+      } else {
+        assert.strictEqual(late.generations.length, 1, 'The generation ran, and its reply was discarded');
+      }
+      fs.rmSync(dotenv);
+    }
+
     const { CODEX_HOME: _unused, ...defaultHome } = env;
     fs.writeFileSync(path.join(home, '.codex', '.env'), 'OPENAI_BASE_URL=http://PRIVATE.invalid\n');
     await assert.rejects(m.callCodex({ prompt: 'x', env: defaultHome, runner: cli.runner }), refused,
