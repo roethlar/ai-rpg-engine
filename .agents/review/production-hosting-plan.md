@@ -1402,3 +1402,12 @@ read. One commit per item.
     checks before each spawn, and after each spawn exits, discarding that
     child's output. The call-start check was folded into it.
   - **Guard proof:** removing either check fails the tests.
+- **hst-7 (K2 residual), reopened, fixed again.**
+  - **The residual:** a system change during a call.
+  - **Fix:** a fingerprint just before the generation's spawn (checking once
+    more if it moved) and another after the run (a reply made during a
+    change is discarded as a transient `CONFIG_CHANGED`). The probe gets the
+    same after-check and stores nothing then.
+  - **What remains:** the CLI's own start-up instant, which no option
+    pins.
+  - **Guard proof:** three mutations fail the tests.

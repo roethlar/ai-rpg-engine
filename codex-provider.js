@@ -742,6 +742,14 @@ export async function codexConfigFingerprint(childEnv, systemConfigFiles = SYSTE
   return hash.digest('hex');
 }
 
+function configChanged() {
+  return providerError("Codex's configuration changed during the call.", {
+    status: 503,
+    transient: true,
+    code: 'CONFIG_CHANGED'
+  });
+}
+
 function tomlKeyPattern(key) {
   return new RegExp(`(^|[\\s.\\[{,])${key}(\\s*[=.\\]])`, 'm');
 }
@@ -800,6 +808,10 @@ export async function ensureCodexToolCheck({
       const workspace = await makeWorkspace();
       try {
         const inspection = await runToolCheck({ catalogJson, model, run, workspace, skillFiles });
+        // hst-7: a change while the probe ran leaves its result unknown.
+        if (fingerprint !== null && await codexConfigFingerprint(childEnv, systemConfigFiles, skillFiles) !== fingerprint) {
+          throw configChanged();
+        }
         const stored = {
           installation: installationKey(executable, childEnv, version),
           version,
@@ -1031,7 +1043,7 @@ export async function callCodex({
     const version = await requireVersion(run);
     await requireChatGptSignIn(run);
     const skills = await listCodexSkillFiles(childEnv, adminSkillsRoot);
-    const check = await ensureCodexToolCheck({
+    const checkNow = () => ensureCodexToolCheck({
       executable,
       childEnv,
       version,
@@ -1041,15 +1053,26 @@ export async function callCodex({
       systemConfigFiles,
       skillFiles: skills.paths
     });
+    let check = await checkNow();
+    const catalogPath = path.join(cwd, CATALOG_FILE);
+    await writeFile(catalogPath, check.catalogJson, { mode: 0o600 });
+    const accountFiles = describeCodexAccountFiles(await inspectCodexAccountFiles(childEnv, adminSkillsRoot));
+    if (accountFiles) logger.warn(`[Codex] This call also sends the model ${accountFiles}.`);
+    // hst-7: the generation must start on the configuration that was checked.
+    // Fingerprint again just before the spawn (checking again once if it
+    // moved), and after the run, discarding a reply made while it changed.
+    const fingerprint = () => codexConfigFingerprint(childEnv, systemConfigFiles, skills.paths);
+    let before = await fingerprint();
+    if (before !== check.fingerprint) {
+      check = await checkNow();
+      before = await fingerprint();
+      if (before !== check.fingerprint) throw configChanged();
+    }
     if (!check.passed) {
       throw providerError('Codex is unavailable: its tool check found tools offered to the model.', {
         code: 'TOOL_CHECK_FAILED'
       });
     }
-    const catalogPath = path.join(cwd, CATALOG_FILE);
-    await writeFile(catalogPath, check.catalogJson, { mode: 0o600 });
-    const accountFiles = describeCodexAccountFiles(await inspectCodexAccountFiles(childEnv, adminSkillsRoot));
-    if (accountFiles) logger.warn(`[Codex] This call also sends the model ${accountFiles}.`);
     const generated = await run(codexGenerationArgs({
       cwd,
       catalogPath,
@@ -1059,6 +1082,7 @@ export async function callCodex({
     }), String(prompt ?? ''));
     // hst-10: the run itself enforces the pinned ChatGPT login policy, on a
     // stored check too; its refusal (stderr, no events) is a sign-in error.
+    if (await fingerprint() !== before) throw configChanged();
     if (generated.exitCode !== 0 && !generated.stdout.trim() && /login is required/i.test(generated.stderr)) {
       throw providerError('Codex is not signed in through a ChatGPT subscription.', { code: 'SUBSCRIPTION_AUTH_REQUIRED' });
     }

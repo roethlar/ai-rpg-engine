@@ -596,6 +596,50 @@ async function testSystemConfig(m) {
     }
     fs.rmSync(systemFile);
 
+    // hst-7 reopened: changes during a call, not only between calls.
+    const mcp = '[mcp_servers.helper]\ncommand = "helper"\n';
+    const changed = error => error.code === 'CONFIG_CHANGED' && error.transient === true;
+    // (a) while the generation runs: its reply is discarded.
+    m.resetCodexToolChecks();
+    const duringGeneration = fakeCli({ systemConfig: systemFile });
+    const generationChanger = async spec => {
+      const result = await duringGeneration.runner(spec);
+      if (spec.args[0] === 'exec' && !argValue(spec.args, 'model_providers.aetheria_tool_check.base_url')) fs.writeFileSync(systemFile, mcp);
+      return result;
+    };
+    await assert.rejects(m.callCodex({ prompt: 'x', model: 'fake-sol', env: SERVER_ENV, runner: generationChanger, ...options }), changed,
+      'A system change while the generation ran discards its reply (and is retried)');
+    assert.strictEqual(duringGeneration.generations.length, 1);
+    fs.rmSync(systemFile);
+    // (b) while the probe runs: nothing is stored.
+    m.resetCodexToolChecks();
+    const duringProbe = fakeCli({ systemConfig: systemFile });
+    const probeChanger = async spec => {
+      const result = await duringProbe.runner(spec);
+      if (argValue(spec.args, 'model_providers.aetheria_tool_check.base_url')) fs.writeFileSync(systemFile, mcp);
+      return result;
+    };
+    await assert.rejects(m.callCodex({ prompt: 'x', model: 'fake-sol', env: SERVER_ENV, runner: probeChanger, ...options }), changed);
+    assert.deepStrictEqual(m.listCodexToolChecks({ executable: SERVER_ENV.CODEX_PATH, childEnv: CHILD_ENV, version: '0.174.0' }), [],
+      'A probe during which the configuration changed is not stored');
+    assert.strictEqual(duringProbe.generations.length, 0);
+    fs.rmSync(systemFile);
+    // (c) between the check and the generation's spawn (here at the log line,
+    // which falls in that gap): checked again before the spawn, then refused.
+    m.resetCodexToolChecks();
+    const gapHome = path.join(dir, 'gap-home');
+    fs.mkdirSync(gapHome);
+    fs.writeFileSync(path.join(gapHome, 'AGENTS.md'), 'x');
+    const gap = fakeCli({ systemConfig: systemFile });
+    const gapEnv = { ...SERVER_ENV, CODEX_HOME: gapHome };
+    await m.callCodex({ prompt: 'x', model: 'fake-sol', env: gapEnv, runner: gap.runner, ...options });
+    await assert.rejects(m.callCodex({
+      prompt: 'x', model: 'fake-sol', env: gapEnv, runner: gap.runner, ...options,
+      logger: { warn: () => fs.writeFileSync(systemFile, mcp) }
+    }), error => error.code === 'TOOL_CHECK_FAILED', 'A change between the stored check and the spawn is checked again first');
+    assert.strictEqual(gap.generations.length, 1, 'and no generation ran on the changed configuration');
+    fs.rmSync(systemFile);
+
     const codexHome = path.join(dir, 'codex-home');
     fs.mkdirSync(codexHome);
     fs.writeFileSync(path.join(codexHome, 'cloud-config-bundle-cache.json'), '{}');

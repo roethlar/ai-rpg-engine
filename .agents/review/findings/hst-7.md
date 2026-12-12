@@ -3,7 +3,7 @@
 **Severity**: HIGH — after a pass, a change to the system configuration could add a tool to every
 later turn while the provider (and `/admin`) kept reporting the pass, breaking H5.
 
-**Status**: Fixed (not re-reviewed)
+**Status**: Reopened by Codex's confirmation (partly closed); fixed again (not re-reviewed)
 
 **Branch**: `master` (one finding per commit)
 
@@ -82,3 +82,29 @@ On the real CLI, `--strict-config` accepts the pin, and the check passes.
 Reviewer: codex / gpt-6.2-astra / xhigh / not stated — as in `hst-6`. Codex's finding K2. Its
 suggested approach was adopted: key reuse to the effective configuration, a pin, and a fresh check
 when an input cannot be fingerprinted.
+
+## Reopened (Codex's confirmation over `e6360a1..542376b`)
+
+**Residual:** a change during a call — after the fingerprint lookup, before the generation starts —
+let the generation load a configuration the stored pass never saw. The tests had edited only
+between calls.
+
+**Fix:**
+- Just before the generation's spawn, the provider fingerprints again. If the result differs from
+  the checked configuration, it checks once more, and refuses if the configuration is still
+  moving.
+- After the generation exits, it fingerprints once more. A reply made while the configuration
+  changed is discarded with `CONFIG_CHANGED` (transient, so the turn is retried and checked
+  afresh).
+- The probe gets the same after-check, and nothing is stored from a probe during which the
+  configuration changed.
+
+**Test:** a change while the generation runs (its reply discarded); a change while the probe runs
+(nothing stored); and a change in the gap after a stored check, at the log line just before the
+spawn (checked again, then refused, with no generation on the changed configuration). Removing any
+of the three checks fails the tests.
+
+**What remains:** the instants between the last fingerprint and the CLI's own load of its layers
+at start-up. Codex offers no way to pin its system layer, and its loader's `system_config_path`
+override is internal. With a managed cloud bundle (no fingerprint) every call is checked afresh,
+but no change during the call can be detected.
