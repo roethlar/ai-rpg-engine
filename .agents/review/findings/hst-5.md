@@ -3,7 +3,7 @@
 **Severity**: LOW — the provider still fails closed, but every turn and the admin row give the wrong
 cause, and the obvious remedy (signing in again) does nothing.
 
-**Status**: Fixed (not re-reviewed)
+**Status**: Verified (verified by Codex's review over `f19013c..e6360a1`)
 
 **Branch**: `master` (one finding per commit)
 

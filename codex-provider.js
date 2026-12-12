@@ -31,6 +31,9 @@ const SKILL_SCAN_ENTRIES = 2_000;
  * the model no tool (gate C2). Each is shown needed in the record, except
  * plugins/tool_suggest (redundant once apps are off); hooks and shell_snapshot
  * keep the account's hooks and login shell out of game turns.
+ * image_generation (hst-6) is offered only under OpenAI authentication, so the
+ * first check, run without it, never saw it; token_budget keeps the history and
+ * notes tools off, which only OpenAI's own provider can be offered.
  */
 export const CODEX_CONFIG_SWITCHES = Object.freeze([
   '--disable', 'view_image',
@@ -42,6 +45,8 @@ export const CODEX_CONFIG_SWITCHES = Object.freeze([
   '--disable', 'tool_suggest',
   '--disable', 'hooks',
   '--disable', 'shell_snapshot',
+  '--disable', 'image_generation',
+  '--disable', 'token_budget',
   '-c', 'tools.experimental_request_user_input.enabled=false',
   '-c', 'web_search="disabled"'
 ]);
@@ -126,6 +131,8 @@ export function rewriteCodexModelCatalog(raw) {
     entry.experimental_supported_tools = [];
     entry.multi_agent_version = null;
     entry.supports_search_tool = false;
+    entry.token_budget = null;
+    entry.node_repl_disabled = true;
   }
   return JSON.stringify(catalog);
 }
@@ -531,12 +538,17 @@ export async function startToolCheckEndpoint() {
   };
 }
 
+// The check's provider keeps the production provider's tool eligibility
+// (hst-6): OpenAI authentication (the account's own sign-in, so the endpoint
+// receives its bearer token and discards it) and standalone web search.
 function toolCheckProviderArgs(baseUrl) {
   return [
     '-c', `model_provider=${encodeTomlString(CHECK_PROVIDER)}`,
     '-c', `model_providers.${CHECK_PROVIDER}.name=${encodeTomlString(CHECK_PROVIDER)}`,
     '-c', `model_providers.${CHECK_PROVIDER}.base_url=${encodeTomlString(baseUrl)}`,
-    '-c', `model_providers.${CHECK_PROVIDER}.wire_api="responses"`
+    '-c', `model_providers.${CHECK_PROVIDER}.wire_api="responses"`,
+    '-c', `model_providers.${CHECK_PROVIDER}.requires_openai_auth=true`,
+    '-c', `model_providers.${CHECK_PROVIDER}.supports_standalone_web_search=true`
   ];
 }
 

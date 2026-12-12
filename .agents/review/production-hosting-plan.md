@@ -572,6 +572,16 @@ at baseline and none under the A5 configuration; it omits hosted tools such as
 to the vendor itself is TLS and was not read; the stub shows what this CLI
 version builds for the model under this configuration and sign-in.
 
+**Correction (hst-6, from Codex's review).** The stub provider below lacked
+OpenAI authentication (`requires_openai_auth`), and the CLI offers
+`image_gen` only to OpenAI-authenticated providers. So these results missed
+it. Rerun with that setting under the owner's sign-in (no turn), the same
+configuration offered `image_gen{imagegen}` to `gpt-6.2-sol` and
+`gpt-6.2-astra`. The real provider would have offered it in live turns 1–3.
+The check now runs with OpenAI authentication, and `--disable
+image_generation` removes the tool. See the code review of the hosting
+work, under Review.
+
 **C2 results.**
 
 - Baseline (no override; `--ignore-user-config`, `--sandbox read-only`, an
@@ -1192,3 +1202,47 @@ after its failure was shown, and each is fixed in its own commit:
   answer raises `CONFIG_REJECTED` ("Codex rejected the provider's
   configuration."), with the same text in `/admin`. Both new tests were shown
   to fail without the fix.
+
+### Codex's code review of the hosting work, 2026-12-12
+
+The owner named Fable, then Codex (`gpt-6.2-astra`, xhigh), as this work's
+reviewers (Status). Codex ran `codereview`'s generation half, read-only,
+over `f19013c..e6360a1`, reviewing SHA
+`e6360a1783d7f9b1829f96e50e01f1251c527951`, 18:09:08–18:16:20 UTC. The
+orchestrating session dispatched it. Its capability proof read `AGENTS.md`
+and matched the head. It ran neither the suite nor `codex`, and cited the
+CLI's source at `rust-v0.165.0` (the host's reported version) for each
+finding.
+
+Verdict: not acceptable. It closed hst-1 (by inspection only), hst-2,
+hst-3, hst-4 (for the instructed detection and notice) and hst-5. It raised
+five HIGH findings, K1–K5, filed here as hst-6 to hst-10. Triage: reproduced
+on 0.174.0 with stub runs and synthetic markers, never the owner's real
+`.env`, `auth.json` or keyring, and each checked against the 0.174.0 and
+0.165.0 source. One commit per finding.
+
+- **hst-6 (K1, HIGH), admitted, fixed.**
+  - **The finding:** the check's custom provider hid `image_gen`, which the
+    CLI offers only to OpenAI-authenticated providers. Both tags gate it the
+    same way (0.174.0's `ext/image-generation/src/extension.rs`: OpenAI's own
+    provider, `requires_openai_auth`, or actor authorisation).
+  - **Reproduced** with the stub and the owner's sign-in (no turn; the stub
+    records only header names). The A5 configuration plus
+    `requires_openai_auth = true` offered `image_gen{imagegen}`.
+  - **Fix:** `--disable image_generation`. The check's provider now declares
+    `requires_openai_auth` and `supports_standalone_web_search` (the other
+    provider-identity gate a custom provider can claim). Its endpoint
+    therefore receives the account's bearer token, and discards it.
+  - **Gates a stub cannot reproduce:** history notes reach only OpenAI's own
+    provider, so `--disable token_budget` and the catalog rewrite's
+    `token_budget = null` (with `node_repl_disabled = true`) close them
+    explicitly. Redirecting the built-in provider's base URL to the stub
+    failed on ChatGPT's workspace-routing step. So the residual is any future
+    tool gated on the provider being exactly OpenAI's.
+  - **Checks run:** the module's real-CLI check passes for all 12 account
+    models, and fails, naming `image_gen`, when the switch is stripped. All
+    the new switches and keys exist in 0.165.0's source. No live turn was
+    spent.
+  - **Guard proof:** the image switch removed, the check without OpenAI
+    authentication (caught by the image-gate test even with its argv
+    assertion removed), and `token_budget` kept each fail the tests.

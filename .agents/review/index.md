@@ -3,6 +3,16 @@
 Current workflow: see the 2026-07-26 cross-harness review decision in `.agents/decisions.md`.
 Per-finding detail: see `.agents/review/findings/<id>.md`.
 
+## Codereview — Codex over the hosting work, A0–A5 (2026-12-12)
+
+Codex (`gpt-6.2-astra`, xhigh) over `f19013c..e6360a1`: not acceptable, five HIGH findings; it
+closed hst-1–hst-5. Provenance and dispositions are in `.agents/review/production-hosting-plan.md`,
+Review.
+
+| ID | Severity | Impact (one line) | Status | Branch | Reviewer |
+|---|---|---|---|---|---|
+| hst-6 | HIGH | The tool check hid `image_gen`, which the real ChatGPT provider offers | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
+
 ## Codereview — production hosting A5, the Codex provider (2026-12-12)
 
 Fable's generation pass over `9b11bf8..e8a8ad0`: acceptable with changes; it also closed hst-1–hst-3
@@ -11,8 +21,8 @@ Fable's generation pass over `9b11bf8..e8a8ad0`: acceptable with changes; it als
 
 | ID | Severity | Impact (one line) | Status | Branch | Reviewer |
 |---|---|---|---|---|---|
-| hst-4 | MEDIUM | The account's Codex instructions and installed skills reach every game turn, undetected | `[~]` fixed as instructed (detected and shown, not prevented); not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
-| hst-5 | LOW | A CLI that rejects one of the provider's switches is reported as "not signed in" | `[~]` fixed; not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
+| hst-4 | MEDIUM | The account's Codex instructions and installed skills reach every game turn, undetected | `[x]` verified by Codex's review, for the instructed detection and notice | `master` | claude/claude-fable-5-2/effort not stated |
+| hst-5 | LOW | A CLI that rejects one of the provider's switches is reported as "not signed in" | `[x]` verified by Codex's review | `master` | claude/claude-fable-5-2/effort not stated |
 
 ## Codereview — production hosting phase 1, A0–A2 (2026-12-12)
 

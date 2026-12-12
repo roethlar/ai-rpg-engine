@@ -4,7 +4,7 @@
 owner's coding-agent instructions precede the player's text in every Codex turn. They can bend the
 narration, and the other test player (H6) can ask the GM to repeat them.
 
-**Status**: Fixed as instructed: detected and shown, not prevented (not re-reviewed)
+**Status**: Verified (verified by Codex's review over `f19013c..e6360a1`, for the instructed detection and notice; hst-9 covers the further exposure it found)
 
 **Branch**: `master` (one finding per commit)
 

@@ -28,6 +28,8 @@ function fakeCatalog(slugs = ['fake-sol', 'fake-astra']) {
       experimental_supported_tools: ['clock'],
       multi_agent_version: 'v2',
       supports_search_tool: true,
+      token_budget: { enabled: true, use_history_notes_extension: true },
+      node_repl_disabled: false,
       base_instructions: 'Synthetic base instructions.'
     }))
   });
@@ -67,6 +69,12 @@ function fakeRequestBody(args, stdin, { signedIn = true, extraTools = [] } = {})
   if (argValue(args, 'tools.experimental_request_user_input.enabled') !== 'false') extra.push('request_user_input');
   if (signedIn && !disabled('apps')) extra.push('list_mcp_resources', 'mcp__codex_apps__sites');
   if (argValue(args, 'web_search') !== '"disabled"') top.push({ type: 'web_search' });
+  // hst-6 (recorded with requires_openai_auth): image_gen needs OpenAI
+  // authentication: the built-in provider, or a custom one requiring it.
+  const custom = argValue(args, 'model_provider');
+  const openAiAuth = custom === undefined
+    || argValue(args, `model_providers.${JSON.parse(custom)}.requires_openai_auth`) === 'true';
+  if (signedIn && openAiAuth && !disabled('image_generation')) extra.push('imagegen');
   top.push(...extraTools.map(name => ({ type: 'function', name })));
   const instruction = JSON.parse(argValue(args, 'developer_instructions'));
   return {
@@ -150,7 +158,7 @@ function expectedExecArgs(cwd, model) {
     '-c', `model_catalog_json=${JSON.stringify(path.join(cwd, 'model-catalog.json'))}`,
     '--disable', 'view_image', '--disable', 'goals', '--disable', 'multi_agent', '--disable', 'shell_tool',
     '--disable', 'apps', '--disable', 'plugins', '--disable', 'tool_suggest', '--disable', 'hooks',
-    '--disable', 'shell_snapshot',
+    '--disable', 'shell_snapshot', '--disable', 'image_generation', '--disable', 'token_budget',
     '-c', 'tools.experimental_request_user_input.enabled=false',
     '-c', 'web_search="disabled"'
   ];
@@ -195,9 +203,9 @@ async function testHelpers(m) {
   const rewritten = JSON.parse(m.rewriteCodexModelCatalog(fakeCatalog(['one'])));
   assert.deepStrictEqual(
     (({ apply_patch_tool_type, shell_type, tool_mode, experimental_supported_tools, multi_agent_version,
-      supports_search_tool, base_instructions }) => ({
+      supports_search_tool, token_budget, node_repl_disabled, base_instructions }) => ({
       apply_patch_tool_type, shell_type, tool_mode, experimental_supported_tools, multi_agent_version,
-      supports_search_tool, base_instructions
+      supports_search_tool, token_budget, node_repl_disabled, base_instructions
     }))(rewritten.models[0]),
     {
       apply_patch_tool_type: null,
@@ -206,6 +214,8 @@ async function testHelpers(m) {
       experimental_supported_tools: [],
       multi_agent_version: null,
       supports_search_tool: false,
+      token_budget: null,
+      node_repl_disabled: true,
       base_instructions: 'Synthetic base instructions.'
     },
     'The catalog rewrite clears every tool field and keeps the rest');
@@ -370,6 +380,9 @@ async function testCallCodex(m) {
   assert.deepStrictEqual(checkTail.slice(0, 2), ['-c', 'developer_instructions="Tool check."']);
   assert.match(argValue(checkTail, 'model_providers.aetheria_tool_check.base_url'), /^"http:\/\/127\.0\.0\.1:\d+\/v1"$/,
     'The check sends its request to a loopback endpoint, not a model');
+  assert.strictEqual(argValue(checkTail, 'model_providers.aetheria_tool_check.requires_openai_auth'), 'true',
+    'The check keeps OpenAI authentication, which decides whether image_gen is offered (hst-6)');
+  assert.strictEqual(argValue(checkTail, 'model_providers.aetheria_tool_check.supports_standalone_web_search'), 'true');
   assert.strictEqual(argValue(checkTail, 'model_provider'), '"aetheria_tool_check"');
   assert.strictEqual(checkTail.at(-1), '-');
   assert.match(check.checkResponse, /response\.completed/, 'The check endpoint completes the turn');
@@ -417,6 +430,24 @@ async function testToolCheckGate(m) {
   assert.deepStrictEqual(m.listCodexToolChecks({
     executable: SERVER_ENV.CODEX_PATH, childEnv: CHILD_ENV, version: '0.174.0'
   }).map(entry => entry.passed), [false]);
+
+  // hst-6: image_gen reaches only OpenAI-authenticated providers. A CLI on which
+  // the image switch had no effect must fail the check, which therefore has to
+  // run under OpenAI authentication like the generation.
+  m.resetCodexToolChecks();
+  const images = fakeCli();
+  const withoutImageSwitch = async spec => {
+    if (spec.args[0] === 'exec') {
+      const index = spec.args.findIndex((value, i) => value === '--disable' && spec.args[i + 1] === 'image_generation');
+      spec = { ...spec, args: spec.args.filter((_, i) => i !== index && i !== index + 1) };
+    }
+    return images.runner(spec);
+  };
+  await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: withoutImageSwitch }), refused,
+    'A CLI still offering image generation is unavailable');
+  assert.ok(m.listCodexToolChecks({ executable: SERVER_ENV.CODEX_PATH, childEnv: CHILD_ENV, version: '0.174.0' })
+    .every(check => !check.passed));
+  assert.strictEqual(images.generations.length, 0);
 
   // Version change: unavailable until a new check passes.
   m.resetCodexToolChecks();
