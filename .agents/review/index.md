@@ -3,6 +3,17 @@
 Current workflow: see the 2026-07-26 cross-harness review decision in `.agents/decisions.md`.
 Per-finding detail: see `.agents/review/findings/<id>.md`.
 
+## Codereview — Fable's review of H7's application (2026-12-12)
+
+Fable (`claude-fable-5-2`) over `ae367b4..e698eba`: two findings. It confirmed that hst-21, hst-18 (hidden-folder
+half) and hst-8 (unset home) close their failures on 0.165.0's source, that each new test bites, and that every
+accepted residual is one the Claude Code provider shares. Provenance and dispositions are in
+`.agents/review/production-hosting-plan.md`, Review.
+
+| ID | Severity | Impact (one line) | Status | Branch | Reviewer |
+|---|---|---|---|---|---|
+| hst-23 | MEDIUM | A large tree that is not hidden could stop the skill scan, silently, before a skill the CLI loads | `[~]` fixed; not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
+
 ## Codereview — Codex's second confirmation of the provider fixes (2026-12-12)
 
 Codex (`gpt-6.2-astra`, xhigh) over `542376b..dd708cf`: not acceptable. It closed hst-13 (for the recipe bypass)

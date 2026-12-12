@@ -1426,6 +1426,62 @@ async function testHiddenSkillFolders(m) {
   }
 }
 
+// hst-23: the scan walks as the CLI does (breadth-first, names sorted, to
+// depth 6). A large tree deeper than the CLI reads costs it nothing; one the
+// CLI does read cannot hide a shallower skill; and a scan that stops early is
+// counted as a skill that may not be kept out, never dropped silently.
+async function testLargeSkillTrees(m) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-trees-'));
+  const fill = (dir, count) => {
+    fs.mkdirSync(dir, { recursive: true });
+    for (let i = 0; i < count; i += 1) fs.writeFileSync(path.join(dir, `f${i}`), '');
+  };
+  const writeSkill = (dir, name) => {
+    fs.mkdirSync(path.join(dir, name), { recursive: true });
+    fs.writeFileSync(path.join(dir, name, 'SKILL.md'), `---\nname: ${name}\ndescription: d\n---\nPRIVATE_SKILL_BODY_${name}\n`);
+    return fs.realpathSync(path.join(dir, name, 'SKILL.md'));
+  };
+  try {
+    // Below the CLI's depth: never read by the CLI, never counted here.
+    const deepHome = path.join(root, 'deep');
+    const deepSkills = path.join(deepHome, 'codex-home', 'skills');
+    fill(path.join(deepSkills, 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'big'), 50_001);
+    const deepLore = writeSkill(deepSkills, 'lore');
+    const deepEnv = { ...SERVER_ENV, HOME: path.join(deepHome, 'home'), CODEX_HOME: path.join(deepHome, 'codex-home') };
+    const deep = await m.listCodexSkillFiles(deepEnv, '');
+    assert.deepStrictEqual([deep.paths, deep.count, m.fitCodexSkills(deep).omitted], [[deepLore], 1, 0],
+      'A tree of 50,001 entries below depth 6 neither hides a skill nor counts as one');
+
+    // Within the CLI's depth, sorted before the skill: the skill is still
+    // found, and the scan that stopped is reported.
+    const wideHome = path.join(root, 'wide');
+    const wideSkills = path.join(wideHome, 'codex-home', 'skills');
+    fill(path.join(wideSkills, 'aaa-tool', 'node_modules'), 50_001);
+    const wideLore = writeSkill(wideSkills, 'lore');
+    const wideEnv = { ...SERVER_ENV, HOME: path.join(wideHome, 'home'), CODEX_HOME: path.join(wideHome, 'codex-home') };
+    const wide = await m.listCodexSkillFiles(wideEnv, '');
+    assert.deepStrictEqual([wide.paths, wide.count, m.fitCodexSkills(wide).omitted], [[wideLore], 2, 1],
+      'A skill beside a tree of 50,001 entries is found, and the stopped scan counts as one not kept out');
+    assert.deepStrictEqual(await m.inspectCodexAccountFiles(wideEnv, ''),
+      { agentsMd: false, agentsOverrideMd: false, skills: 2, skillsNotKeptOut: 1 });
+    m.resetCodexToolChecks();
+    const cli = fakeCli();
+    const lines = [];
+    assert.strictEqual(await m.callCodex({
+      prompt: 'The player says: $lore.', env: wideEnv, runner: cli.runner, adminSkillsRoot: '',
+      logger: { warn: line => lines.push(line) }
+    }), 'HERON-C1', 'The turn runs');
+    assert.strictEqual(JSON.stringify(cli.generations[0].request).includes('PRIVATE_SKILL_BODY'), false,
+      'and naming the skill brings in no SKILL.md');
+    assert.deepStrictEqual(lines, [
+      '[Codex] 1 installed skill could not be turned off for this call (too many to list); a player naming one would bring its text into the turn.'
+    ]);
+  } finally {
+    m.resetCodexToolChecks();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 // hst-21: skills and instructions planted above the working folder (any local
 // account can write the shared temporary directory) must not reach a turn,
 // named by a player or not: discovery stays in the fresh working folder.
@@ -1493,7 +1549,7 @@ async function testSkillArgumentBudget(m) {
     assert.ok(fitted.omitted > 0 && fitted.omitted < 1600);
     assert.deepStrictEqual(fitted, m.fitCodexSkills(listed), 'The fit is deterministic');
     assert.deepStrictEqual(lines, [
-      `[Codex] ${fitted.omitted} installed skills could not be turned off for this call (too many for one command-line argument); a player naming one would bring its text into the turn.`
+      `[Codex] ${fitted.omitted} installed skills could not be turned off for this call (too many to list); a player naming one would bring its text into the turn.`
     ]);
     const status = await m.getCodexStatus({ env, runner: cli.runner, adminSkillsRoot: '' });
     assert.deepStrictEqual([status.accountFiles.skills, status.accountFiles.skillsNotKeptOut], [1600, fitted.omitted]);
@@ -1657,6 +1713,7 @@ export async function runCodexProviderTests({ AIClient, isTransientAiError }) {
   await testDotenv(m);
   await testSkillMentions(m);
   await testHiddenSkillFolders(m);
+  await testLargeSkillTrees(m);
   await testAncestorProjectFiles(m);
   await testSkillArgumentBudget(m);
   await testPreflight(m);

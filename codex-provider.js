@@ -50,11 +50,13 @@ const SYSTEM_POLICY_KEYS = {
     'allowed_chatgpt_workspaces', 'cli_auth_credentials_store'
   ]
 };
-// hst-9: at least as far as the CLI's own discovery (ext/skills/src/loader at
-// rust-v0.165.0 and 0.174.0: depth 6, 2,000 directories and 20,000 entries per
-// root, directory symlinks followed). Turning off a path the CLI never found
-// is harmless; missing one it did find is not.
-const SKILL_SCAN_DEPTH = 8;
+// hst-9, hst-23: as far as the CLI's own discovery and no further
+// (ext/skills/src/loader at rust-v0.165.0 and 0.174.0: depth 6, 2,000
+// directories and 20,000 entries per root, directory symlinks followed), with
+// a larger allowance. Turning off a path the CLI never found is harmless;
+// missing one it did find is not, and neither is spending the allowance on
+// folders the CLI never reads.
+const SKILL_SCAN_DEPTH = 6;
 const SKILL_SCAN_ENTRIES = 50_000;
 
 /**
@@ -224,7 +226,8 @@ export const SKILL_ARGUMENT_BUDGET = 120_000;
 
 /**
  * As many skills as fit the budget, whole (listed and resolved path
- * together), in sorted order; the rest are counted, never silently dropped.
+ * together), in sorted order; the rest are counted, never silently dropped,
+ * and so is each root whose scan stopped early (hst-23).
  */
 export function fitCodexSkills(skills, budget = SKILL_ARGUMENT_BUDGET) {
   const kept = [];
@@ -238,7 +241,7 @@ export function fitCodexSkills(skills, budget = SKILL_ARGUMENT_BUDGET) {
     }
     kept.push(...entry.paths);
   }
-  return { paths: [...new Set(kept)].sort(), omitted };
+  return { paths: [...new Set(kept)].sort(), omitted: omitted + (skills?.truncated ?? 0) };
 }
 
 /** `codex exec` argv shared by the tool check and the generation (C1, consequence 1). */
@@ -911,25 +914,29 @@ async function isFile(file) {
   }
 }
 
-// Lists SKILL.md files under a skills folder from directory listings alone
-// (bounded), each with its resolved path too; no file is opened. Like the
-// CLI's discovery (0.165.0 and 0.174.0: HiddenDirectoryPolicy::Skip for every
-// host root), it never looks inside a hidden folder, so one (a `.git`, say)
-// cannot use up the allowance before a skill the CLI loads (hst-18).
+// Lists SKILL.md files under a skills folder from directory listings alone;
+// no file is opened. It walks in the CLI's own order (exec-server
+// local_file_system.rs at 0.165.0 and 0.174.0: breadth-first, each folder's
+// names sorted, folders read to depth 6), so with its larger allowance it
+// reaches every SKILL.md the CLI does (hst-23). Like the CLI's discovery
+// (HiddenDirectoryPolicy::Skip for every host root), it never looks inside a
+// hidden folder (hst-18). `truncated` says the allowance ran out first.
 async function collectSkillFiles(root, skipTopLevel = new Set()) {
   const found = [];
   let entriesSeen = 0;
-  const walk = async (dir, depth) => {
+  const queue = [[root, 0]];
+  for (let next = 0; next < queue.length; next += 1) {
+    const [dir, depth] = queue[next];
     let entries;
     try {
       entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     } catch (error) {
-      return;
+      continue;
     }
     for (const entry of entries) {
       if (entry.name.startsWith('.')) continue;
       entriesSeen += 1;
-      if (entriesSeen > SKILL_SCAN_ENTRIES) return;
+      if (entriesSeen > SKILL_SCAN_ENTRIES) return { found, truncated: true };
       if (depth === 0 && skipTopLevel.has(entry.name)) continue;
       const full = path.join(dir, entry.name);
       let isDirectory = entry.isDirectory();
@@ -944,11 +951,10 @@ async function collectSkillFiles(root, skipTopLevel = new Set()) {
         }
       }
       if (isRegular && entry.name === 'SKILL.md') found.push(full);
-      else if (isDirectory && depth < SKILL_SCAN_DEPTH) await walk(full, depth + 1);
+      else if (isDirectory && depth < SKILL_SCAN_DEPTH) queue.push([full, depth + 1]);
     }
-  };
-  await walk(root, 0);
-  return found;
+  }
+  return { found, truncated: false };
 }
 
 const ADMIN_SKILLS_ROOT = process.platform === 'win32'
@@ -966,11 +972,15 @@ const ADMIN_SKILLS_ROOT = process.platform === 'win32'
 export async function listCodexSkillFiles(childEnv, adminSkillsRoot = ADMIN_SKILLS_ROOT) {
   const codexHome = codexHomeDir(childEnv);
   const home = typeof childEnv?.HOME === 'string' ? childEnv.HOME : '';
-  const listed = [
-    ...(codexHome ? await collectSkillFiles(path.join(codexHome, 'skills'), new Set(['.system'])) : []),
-    ...(home ? await collectSkillFiles(path.join(home, '.agents', 'skills')) : []),
-    ...(adminSkillsRoot ? await collectSkillFiles(adminSkillsRoot) : [])
-  ];
+  const scans = [
+    codexHome ? await collectSkillFiles(path.join(codexHome, 'skills'), new Set(['.system'])) : null,
+    home ? await collectSkillFiles(path.join(home, '.agents', 'skills')) : null,
+    adminSkillsRoot ? await collectSkillFiles(adminSkillsRoot) : null
+  ].filter(Boolean);
+  const listed = scans.flatMap(scan => scan.found);
+  // A root whose scan stopped early counts as one more skill that may not be
+  // kept out (hst-23): its rest is unknown.
+  const truncated = scans.filter(scan => scan.truncated).length;
   const entries = [];
   for (const file of [...listed].sort()) {
     const paths = [file];
@@ -982,7 +992,7 @@ export async function listCodexSkillFiles(childEnv, adminSkillsRoot = ADMIN_SKIL
     }
     entries.push({ paths });
   }
-  return { count: listed.length, paths: [...new Set(entries.flatMap(entry => entry.paths))].sort(), entries };
+  return { count: listed.length + truncated, paths: [...new Set(entries.flatMap(entry => entry.paths))].sort(), entries, truncated };
 }
 
 /**
@@ -1100,7 +1110,7 @@ async function openCodexSession({ env, runner, logger, systemConfigFiles, adminS
     const skills = fitCodexSkills(await listCodexSkillFiles(childEnv, adminSkillsRoot));
     if (skills.omitted > 0) {
       logger.warn(`[Codex] ${skills.omitted} installed skill${skills.omitted === 1 ? '' : 's'} could not be turned off for this call `
-        + '(too many for one command-line argument); a player naming one would bring its text into the turn.');
+        + '(too many to list); a player naming one would bring its text into the turn.');
     }
     const check = model => ensureCodexToolCheck({
       executable,

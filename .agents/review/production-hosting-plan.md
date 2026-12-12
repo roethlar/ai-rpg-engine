@@ -1627,3 +1627,20 @@ implementing agent decided each item on evidence, without live turns (still
   rules out. The notice (hst-4) stays. Recommended: accept it as the owner's
   own file, sent to the owner's own subscription. That needs a ruling,
   because H7's parity does not allow it otherwise.
+
+### Fable's review of H7's application, 2026-12-12
+
+Fable (`claude-fable-5-2`) ran `codereview` over `ae367b4..e698eba`, read-only,
+22:51–23:10 UTC. The orchestrating session dispatched it. It ran the suite and the guard proofs
+in exports, but no `codex` and no live call. It confirmed that the three fixes close their
+failures on 0.165.0's source, that each new test bites, and that every accepted residual is one
+the Claude Code provider shares. It found two defects, triaged by the implementing agent:
+
+- **hst-23 (MEDIUM; Fable's finding 1), admitted, fixed.** A large tree
+  that is not hidden still stopped the skill scan, silently, before a skill
+  the CLI loads. Reproduced by Fable with 50,001 files at depth 8. The CLI's
+  walk (0.165.0 and 0.174.0) is breadth-first, sorted, to depth 6, and the
+  provider's was depth-first to depth 8. It now walks as the CLI does, with
+  its larger allowance. A root whose scan still stops early counts as a
+  skill that could not be kept out (shown in `/admin` and the log). Each part
+  fails the new test when undone.
