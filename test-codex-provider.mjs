@@ -1111,7 +1111,11 @@ async function testTimeoutRetryEndToEnd(m, { AIClient }) {
       // would inspect the account's real Codex home (hst-24).
       codexEnv: {
         HOME: path.join(dir, 'home'), CODEX_HOME: path.join(dir, 'codex-home'), PATH: process.env.PATH || '',
-        CODEX_PATH: fake, CODEX_TIMEOUT_MS: '1000', OPENAI_API_KEY: 'must-not-reach'
+        // The first generation hangs until this deadline; the retry's own
+        // version, sign-in and generation runs must finish within it, also on
+        // a loaded machine (hst-25: with six suites in parallel, 1,000 ms failed
+        // three runs and 3,000 ms one; 5,000 ms none).
+        CODEX_PATH: fake, CODEX_TIMEOUT_MS: '5000', OPENAI_API_KEY: 'must-not-reach'
       }
     });
     assert.strictEqual(await client.sendPrompt({ systemInstruction: 'GM', prompt: 'act' }), 'HERON-C1',

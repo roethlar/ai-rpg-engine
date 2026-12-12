@@ -1651,3 +1651,9 @@ the Claude Code provider shares. It found two defects, triaged by the implementi
   with `CODEX_HOME_DOTENV`. The test now has a scratch `HOME` and
   `CODEX_HOME`. Under the same preload, the focused suite and `node test.js`
   pass.
+- **hst-25 (LOW; Fable's note, older than the range), fixed.**
+  `testTimeoutRetryEndToEnd`'s 1,000 ms deadline had to cover the retry's
+  own CLI runs. Reproduced with six focused suites in parallel on four cores:
+  three failed with the retry timing out. The deadline is now 5,000 ms. At
+  3,000 ms one of six still failed; at 5,000 ms none did. The assertions are
+  unchanged, and the suite takes about four seconds longer.
