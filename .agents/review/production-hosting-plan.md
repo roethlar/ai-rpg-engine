@@ -231,9 +231,10 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   answer 503 without the test expiring anything again, and the probe has
   been called once; then resolve the read, and the next request calls the
   probe again and answers 200 (no wall-clock thresholds); (4b) the default
-  deadline left in place, `healthTimeoutMs` 50 and a read that never
-  settles: the request answers 503 (the test's own timeout is the only
-  bound); (5) a probe that resolves after 30 ms
+  deadline left in place, `healthTimeoutMs` 50 and a test-controlled
+  deferred read: the request answers 503 (the test's own timeout is the
+  only bound); then the test resolves the read, and the next request runs a
+  fresh probe and answers 200, so no probe is left pending; (5) a probe that resolves after 30 ms
   with `healthTimeoutMs` 200 → 200; (6) `HEALTH_PROBE_SQL` run through a
   separate `sqlite3.Database` on temp files: an empty file rejects (no such
   table), a file with an empty `campaigns` table resolves. Each test
@@ -269,8 +270,11 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   restore into a new folder; require the database and every media path to
   resolve (after following links) inside that folder, so nothing is read
   from the live data; confirm the backup tool's own content
-  verification passed (or compare file checksums with a list made at backup
-  time); open the restored database read-only and require
+  verification passed, and compare the restored media with an inventory
+  made at backup time from the stopped source or its snapshot (relative
+  paths and checksums of everything under `audio/` and `images/`; an empty
+  inventory must match an empty restore), because a narration folder left
+  out of the backup altogether leaves no manifest to notice it by; open the restored database read-only and require
   `PRAGMA integrity_check` to say `ok` and the `campaigns`, `turns` and
   `server_settings` tables to exist and read; compare campaign and turn
   counts with a record made at backup time when there is one; check that
@@ -279,8 +283,11 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   holding only settings, and an empty media folder are valid results.
   Never play a narration to check it (a missing manifest makes the app
   synthesize a new one when a voice provider is configured); upgrade
-  (`npm ci`, `node test.js` in a directory without `.env`, `npm prune
-  --omit=dev`, then restart; copy the data first because migrations run at
+  (in a fresh staged copy of the release — its whole source tree, no
+  `.env`, no provider settings in the environment — run `npm ci`, then
+  `node test.js` from that folder, since the suite reads `public/` relative
+  to its working directory, then `npm prune --omit=dev`, then switch and
+  restart; copy the data first because migrations run at
   start and are not reversible); first start versus later starts: the app
   creates a missing database, so initialize it once, deliberately, at
   install (`RPG_DB_PATH=<path> node --input-type=module -e 'const db = await
@@ -291,8 +298,11 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   valid); a generic systemd unit example whose `WorkingDirectory` is the
   app folder, whose command is `node server.js`, which pins `RPG_DB_PATH`
   in `Environment=`, refuses to start without that database
-  (`ExecStartPre=/usr/bin/test -s <path>`) and, when the data lives on
-  another mount, declares `RequiresMountsFor=<data folder>`.
+  (`ExecStartPre=/usr/bin/test -s <path>`), refuses to start unless the
+  app's `data` resolves to the persistent data folder when it is a link
+  (narration and images are written under `data/` whatever `RPG_DB_PATH`
+  says), and, when the data lives on another mount, declares
+  `RequiresMountsFor=<data folder>`.
 - Rewrite "Using Local Models (Ollama Configuration)": the server, not the
   browser, calls Ollama (no CORS setting needed); configure providers in
   `/admin`; in production `OLLAMA_URL` is the endpoint and a LAN address is
@@ -300,9 +310,11 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   beyond loopback (`OLLAMA_HOST`).
 - "Docker Installation": a warning only, no new configuration advice, until
   the separate Docker plan lands: the Docker files are not ready for
-  production use (the build copies the whole folder, `.env` and local data
-  included; the Compose file does not pass `ADMIN_SECRET`, so `/admin`'s API
-  stays closed; the image has no Claude Code); use the native install.
+  production use; the build copies the whole folder, so a configured
+  checkout's `.env` (with any keys and an `ADMIN_SECRET`, which then opens
+  `/admin`'s API) and local data end up inside the image; the Compose file
+  passes no `ADMIN_SECRET` of its own; the image has no Claude Code. The
+  native install is the planned production path.
 - Verify: `git diff --check`.
 
 ### Docker, recorded for a separate plan (formerly A3)
@@ -486,3 +498,17 @@ approval of the plan is what approves them.
   the Compose configuration; HIGH: interim Docker advice can put campaigns
   outside the volume; MEDIUM: no test of the default deadline) — admitted
   and repaired as above.
+- Eighth pass, openreview codex (`gpt-6.2-astra` @ xhigh, as above) over
+  `24f32fb244fbe65b6a8f2dc7e9b4d0687dccfcb5..a439fbc95701851bb2fee02ac5b08cdde40ae993`:
+  acceptable_with_changes; 2026-12-12 01:47:09–01:49:36 UTC; resolved model
+  not reported; capability proof succeeded; every command a read. Material
+  changes, all adopted: (1) a start check for the persistent media folder
+  — A2's unit example; (2) a media inventory made at backup time and
+  compared after a restore — A2; (3) test 4b settles its read in teardown
+  and proves the next probe is fresh — A1; (4) upgrade tests run from a
+  fresh staged copy of the release — A2; (5) the Docker warning says a
+  baked-in `ADMIN_SECRET` can open the admin API — A2. Findings: five (HIGH:
+  media can land in a disposable release; HIGH: a whole narration folder
+  can go missing unnoticed; MEDIUM: test 4b leaves the shared probe stuck;
+  MEDIUM: the suite needs the app root as its working directory; MEDIUM: the
+  Docker warning misstated the admin API) — admitted and repaired.
