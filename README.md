@@ -117,16 +117,17 @@ install, sign-in and tool-check status without a generation.
 
 Some of the account's own Codex setup still reaches every game turn. Codex sends the model the
 `AGENTS.override.md` (or else the `AGENTS.md`) in the account's Codex home (`CODEX_HOME`, by default
-`~/.codex`), and the name and description of every skill installed there or in `~/.agents/skills`,
-besides the CLI's own bundled skills. The provider does not refuse turns for this. It names what it
-finds (never the contents) on the Codex row in `/admin` and in one server-log line per Codex call.
-To keep the account's coding-agent setup out of the game, give the service a Codex home of its own:
-an empty folder owned by the service's account, signed in once as that account with
+`~/.codex`). The provider does not refuse turns for this. It names the file (never its contents) on
+the Codex row in `/admin` and in one server-log line per Codex call. Installed skills are kept
+out: the provider turns off the skills list, the CLI's bundled skills, and each skill found in the
+Codex home, in `~/.agents/skills` and in the system's admin skills, one by one by path. Without
+that, a player's text naming a skill as `$name` would bring the skill's whole `SKILL.md` into the
+turn. To keep the account's coding-agent setup out of the game, give the service a Codex home of
+its own: an empty folder owned by the service's account, signed in once as that account with
 `CODEX_HOME=<that folder> codex login`, and `CODEX_HOME=<that folder>` in the service's
-environment, which the provider passes on. That keeps out the account's instructions, its skills
-under the Codex home, and its `config.toml`, which `codex login status` and `codex debug models`
-read because they have no `--ignore-user-config`. Skills under the account's `~/.agents/skills`
-still reach the model, since they follow `HOME`.
+environment, which the provider passes on. That keeps out the account's instructions and its
+`config.toml`, which `codex login status` and `codex debug models` read because they have no
+`--ignore-user-config`.
 
 **Fallback tier**: transient provider errors (overload, rate limit, timeout) retry once, then fail
 over per-call to the fallback assigned to that Council role. A blank stored fallback retains the

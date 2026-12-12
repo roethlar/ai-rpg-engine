@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -59,7 +59,11 @@ export const CODEX_CONFIG_SWITCHES = Object.freeze([
   '--disable', 'token_budget',
   '-c', 'tools.experimental_request_user_input.enabled=false',
   '-c', 'tools.update_plan.enabled=false',
-  '-c', 'web_search="disabled"'
+  '-c', 'web_search="disabled"',
+  // hst-9: no skills listing and no bundled skills in game turns; host skills
+  // are turned off one by one by path (codexSkillArgs).
+  '-c', 'skills.include_instructions=false',
+  '-c', 'skills.bundled.enabled=false'
 ]);
 
 function providerError(message, { status, transient = false, code } = {}) {
@@ -153,8 +157,20 @@ function selectedModel(model) {
   return value && value !== 'default' ? value : '';
 }
 
+/**
+ * hst-9: a `$name` in ordinary user text loads that skill's whole SKILL.md into
+ * the request (skills/src/selection.rs, rust-v0.174.0 and 0.165.0), so a
+ * player's text could pull in the host's skills. Each host skill is turned off
+ * by path; no setting turns them all off.
+ */
+export function codexSkillArgs(skillFiles = []) {
+  if (skillFiles.length === 0) return [];
+  const entries = skillFiles.map(file => `{path=${encodeTomlString(file)},enabled=false}`);
+  return ['-c', `skills.config=[${entries.join(',')}]`];
+}
+
 /** `codex exec` argv shared by the tool check and the generation (C1, consequence 1). */
-export function codexExecArgs({ cwd, catalogPath, model }) {
+export function codexExecArgs({ cwd, catalogPath, model, skillFiles = [] }) {
   const args = [
     'exec',
     '--ignore-user-config',
@@ -167,13 +183,14 @@ export function codexExecArgs({ cwd, catalogPath, model }) {
   ];
   const chosen = selectedModel(model);
   if (chosen) args.push('-m', chosen);
-  args.push('-c', `model_catalog_json=${encodeTomlString(catalogPath)}`, ...CODEX_CONFIG_SWITCHES);
+  args.push('-c', `model_catalog_json=${encodeTomlString(catalogPath)}`, ...CODEX_CONFIG_SWITCHES,
+    ...codexSkillArgs(skillFiles));
   return args;
 }
 
-export function codexGenerationArgs({ cwd, catalogPath, model, systemInstruction }) {
+export function codexGenerationArgs({ cwd, catalogPath, model, systemInstruction, skillFiles = [] }) {
   return [
-    ...codexExecArgs({ cwd, catalogPath, model }),
+    ...codexExecArgs({ cwd, catalogPath, model, skillFiles }),
     '-c', `developer_instructions=${encodeTomlString(systemInstruction)}`,
     '-'
   ];
@@ -615,13 +632,13 @@ async function loadCatalog({ executable, childEnv, version, run }) {
   return loaded;
 }
 
-async function runToolCheck({ catalogJson, model, run, workspace }) {
+async function runToolCheck({ catalogJson, model, run, workspace, skillFiles }) {
   const endpoint = await startToolCheckEndpoint();
   try {
     const catalogPath = path.join(workspace, CATALOG_FILE);
     await writeFile(catalogPath, catalogJson, { mode: 0o600 });
     const args = [
-      ...codexExecArgs({ cwd: workspace, catalogPath, model }),
+      ...codexExecArgs({ cwd: workspace, catalogPath, model, skillFiles }),
       '-c', `developer_instructions=${encodeTomlString(CHECK_INSTRUCTION)}`,
       ...toolCheckProviderArgs(endpoint.baseUrl),
       '-'
@@ -649,8 +666,10 @@ async function runToolCheck({ catalogJson, model, run, workspace }) {
  * fingerprinted (an unreadable file, or a managed cloud bundle in the Codex
  * home), so the caller checks afresh.
  */
-export async function codexConfigFingerprint(childEnv, systemConfigFiles = SYSTEM_CONFIG_FILES) {
+export async function codexConfigFingerprint(childEnv, systemConfigFiles = SYSTEM_CONFIG_FILES, skillFiles = []) {
   const hash = createHash('sha256');
+  // The skills turned off by path are part of the argv the check ran.
+  hash.update(`skills\u0000${[...skillFiles].sort().join('\u0000')}\u0000`);
   for (const file of systemConfigFiles) {
     try {
       hash.update(`${file}\u0000${sha256(await readFile(file))}\u0000`);
@@ -671,10 +690,10 @@ export async function codexConfigFingerprint(childEnv, systemConfigFiles = SYSTE
 }
 
 export async function ensureCodexToolCheck({
-  executable, childEnv, version, model, run, makeWorkspace, systemConfigFiles = SYSTEM_CONFIG_FILES
+  executable, childEnv, version, model, run, makeWorkspace, systemConfigFiles = SYSTEM_CONFIG_FILES, skillFiles = []
 }) {
   const { catalogJson, configHash } = await loadCatalog({ executable, childEnv, version, run });
-  const fingerprint = await codexConfigFingerprint(childEnv, systemConfigFiles);
+  const fingerprint = await codexConfigFingerprint(childEnv, systemConfigFiles, skillFiles);
   const requested = selectedModel(model) || 'default';
   const key = `${configHash}\u0000${fingerprint ?? 'unfingerprinted'}\u0000${requested}`;
   if (fingerprint !== null && toolChecks.has(key)) return { ...toolChecks.get(key), catalogJson };
@@ -682,7 +701,7 @@ export async function ensureCodexToolCheck({
     const check = (async () => {
       const workspace = await makeWorkspace();
       try {
-        const inspection = await runToolCheck({ catalogJson, model, run, workspace });
+        const inspection = await runToolCheck({ catalogJson, model, run, workspace, skillFiles });
         const stored = {
           installation: installationKey(executable, childEnv, version),
           version,
@@ -736,10 +755,10 @@ async function isFile(file) {
   }
 }
 
-// Counts SKILL.md files under a skills folder from directory listings alone
-// (bounded); no file is opened.
-async function countSkills(root, skipTopLevel = new Set()) {
-  let count = 0;
+// Lists SKILL.md files under a skills folder from directory listings alone
+// (bounded), each with its resolved path too; no file is opened.
+async function collectSkillFiles(root, skipTopLevel = new Set()) {
+  const found = [];
   let entriesSeen = 0;
   const walk = async (dir, depth) => {
     let entries;
@@ -764,30 +783,58 @@ async function countSkills(root, skipTopLevel = new Set()) {
           continue;
         }
       }
-      if (isRegular && entry.name === 'SKILL.md') count += 1;
+      if (isRegular && entry.name === 'SKILL.md') found.push(full);
       else if (isDirectory && depth < SKILL_SCAN_DEPTH) await walk(full, depth + 1);
     }
   };
   await walk(root, 0);
-  return count;
+  return found;
+}
+
+const ADMIN_SKILLS_ROOT = process.platform === 'win32'
+  ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'OpenAI', 'Codex', 'skills')
+  : '/etc/codex/skills';
+
+/**
+ * The host's SKILL.md files the CLI can load: the Codex home's skills (its
+ * bundled `.system` set is turned off by skills.bundled.enabled=false), the
+ * account's ~/.agents/skills and the system layer's admin skills (host_roots.rs
+ * at rust-v0.174.0 and 0.165.0). Project roots lie under the fresh temporary
+ * working folder. Returns how many skills were found and every path (listed and
+ * resolved) to turn off.
+ */
+export async function listCodexSkillFiles(childEnv, adminSkillsRoot = ADMIN_SKILLS_ROOT) {
+  const codexHome = codexHomeDir(childEnv);
+  const home = typeof childEnv?.HOME === 'string' ? childEnv.HOME : '';
+  const listed = [
+    ...(codexHome ? await collectSkillFiles(path.join(codexHome, 'skills'), new Set(['.system'])) : []),
+    ...(home ? await collectSkillFiles(path.join(home, '.agents', 'skills')) : []),
+    ...(adminSkillsRoot ? await collectSkillFiles(adminSkillsRoot) : [])
+  ];
+  const paths = new Set(listed);
+  for (const file of listed) {
+    try {
+      paths.add(await realpath(file));
+    } catch (error) {
+      // Listed a moment ago; the listed path stays.
+    }
+  }
+  return { count: listed.length, paths: [...paths].sort() };
 }
 
 /**
  * hst-4: what of the account's own setup reaches every game turn although
  * --ignore-user-config is passed (recorded with stub runs): the Codex home's
- * AGENTS.override.md, else its AGENTS.md, and the names and descriptions of
- * installed skills, from $CODEX_HOME/skills (the CLI's bundled `.system`
- * skills aside) and $HOME/.agents/skills. Existence only: no file is read.
- * Shown, never a reason to refuse a turn.
+ * AGENTS.override.md, else its AGENTS.md. The host's installed skills are
+ * counted too; since hst-9 they are turned off for game turns. Existence only:
+ * no file is read. Shown, never a reason to refuse a turn.
  */
-export async function inspectCodexAccountFiles(childEnv) {
+export async function inspectCodexAccountFiles(childEnv, adminSkillsRoot = ADMIN_SKILLS_ROOT) {
   const codexHome = codexHomeDir(childEnv);
-  const home = typeof childEnv?.HOME === 'string' ? childEnv.HOME : '';
   return {
     agentsMd: codexHome ? await isFile(path.join(codexHome, 'AGENTS.md')) : false,
     agentsOverrideMd: codexHome ? await isFile(path.join(codexHome, 'AGENTS.override.md')) : false,
-    skills: (codexHome ? await countSkills(path.join(codexHome, 'skills'), new Set(['.system'])) : 0)
-      + (home ? await countSkills(path.join(home, '.agents', 'skills')) : 0)
+    skills: (await listCodexSkillFiles(childEnv, adminSkillsRoot)).count
   };
 }
 
@@ -810,14 +857,12 @@ async function requireNoDotenv(childEnv) {
   }
 }
 
-/** "the account's AGENTS.md and 2 installed skills", or '' when none is present. */
+/** What of the account's setup reaches the model: "the account's AGENTS.md", or ''. */
 export function describeCodexAccountFiles(files) {
-  const parts = [];
-  if (files?.agentsOverrideMd) parts.push(files.agentsMd ? 'AGENTS.override.md (used in place of its AGENTS.md)' : 'AGENTS.override.md');
-  else if (files?.agentsMd) parts.push('AGENTS.md');
-  const skills = Number.isInteger(files?.skills) ? files.skills : 0;
-  if (skills > 0) parts.push(`${skills} installed skill${skills === 1 ? '' : 's'}`);
-  return parts.length > 0 ? `the account's ${parts.join(' and ')}` : '';
+  if (files?.agentsOverrideMd) {
+    return `the account's ${files.agentsMd ? 'AGENTS.override.md (used in place of its AGENTS.md)' : 'AGENTS.override.md'}`;
+  }
+  return files?.agentsMd ? "the account's AGENTS.md" : '';
 }
 
 function makeRunner({ runner, executable, childEnv, cwd, deadline }) {
@@ -865,7 +910,8 @@ export async function callCodex({
   env = process.env,
   runner = runCodexProcess,
   logger = console,
-  systemConfigFiles = SYSTEM_CONFIG_FILES
+  systemConfigFiles = SYSTEM_CONFIG_FILES,
+  adminSkillsRoot = ADMIN_SKILLS_ROOT
 }) {
   const executable = resolveCodexExecutable(env);
   const childEnv = codexChildEnv(env);
@@ -877,6 +923,7 @@ export async function callCodex({
   try {
     const version = await requireVersion(run);
     await requireChatGptSignIn(run);
+    const skills = await listCodexSkillFiles(childEnv, adminSkillsRoot);
     const check = await ensureCodexToolCheck({
       executable,
       childEnv,
@@ -884,7 +931,8 @@ export async function callCodex({
       model,
       run,
       makeWorkspace: () => mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-check-')),
-      systemConfigFiles
+      systemConfigFiles,
+      skillFiles: skills.paths
     });
     if (!check.passed) {
       throw providerError('Codex is unavailable: its tool check found tools offered to the model.', {
@@ -893,13 +941,14 @@ export async function callCodex({
     }
     const catalogPath = path.join(cwd, CATALOG_FILE);
     await writeFile(catalogPath, check.catalogJson, { mode: 0o600 });
-    const accountFiles = describeCodexAccountFiles(await inspectCodexAccountFiles(childEnv));
+    const accountFiles = describeCodexAccountFiles(await inspectCodexAccountFiles(childEnv, adminSkillsRoot));
     if (accountFiles) logger.warn(`[Codex] This call also sends the model ${accountFiles}.`);
     const generated = await run(codexGenerationArgs({
       cwd,
       catalogPath,
       model: check.model,
-      systemInstruction
+      systemInstruction,
+      skillFiles: skills.paths
     }), String(prompt ?? ''));
     return parseCodexGeneration(generated.stdout, generated.exitCode);
   } finally {
@@ -916,7 +965,8 @@ export async function getCodexStatus({
   env = process.env,
   runner = runCodexProcess,
   timeoutMs = STATUS_TIMEOUT_MS,
-  systemConfigFiles = SYSTEM_CONFIG_FILES
+  systemConfigFiles = SYSTEM_CONFIG_FILES,
+  adminSkillsRoot = ADMIN_SKILLS_ROOT
 } = {}) {
   const unavailable = { installed: false, signedIn: false, authMethod: '', version: '', toolChecks: [] };
   let executable;
@@ -944,9 +994,13 @@ export async function getCodexStatus({
       version,
       // Only checks of the configuration in effect now (hst-7).
       toolChecks: listCodexToolChecks({
-        executable, childEnv, version, fingerprint: await codexConfigFingerprint(childEnv, systemConfigFiles)
+        executable,
+        childEnv,
+        version,
+        fingerprint: await codexConfigFingerprint(childEnv, systemConfigFiles,
+          (await listCodexSkillFiles(childEnv, adminSkillsRoot)).paths)
       }),
-      accountFiles: await inspectCodexAccountFiles(childEnv)
+      accountFiles: await inspectCodexAccountFiles(childEnv, adminSkillsRoot)
     };
   } catch (error) {
     return { ...unavailable, installed: version !== '', version };

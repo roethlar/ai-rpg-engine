@@ -1284,3 +1284,21 @@ on 0.174.0 with stub runs and synthetic markers, never the owner's real
     (existence only).
   - **Guard proof:** four mutations fail the tests, one of which opens the
     file.
+- **hst-9 (K4, HIGH), admitted, fixed.**
+  - **The finding:** a `$name` in ordinary user text loads that skill's whole
+    `SKILL.md` (both tags).
+  - **Reproduced** on 0.174.0 with the stub and synthetic skills: a player
+    prompt naming three skills brought the full bodies of the Codex-home,
+    `~/.agents/skills` and bundled ones into the request.
+  - **Fix:** `skip_host_skill_discovery`, the one feature switch of the
+    family, had no effect in `codex exec`. So `skills.include_instructions`
+    and `skills.bundled.enabled` are off, and every host skill (Codex home,
+    `~/.agents/skills`, admin root), found from directory listings, is turned
+    off by path in both check and generation. The skill set joins the
+    fingerprint. Turns are not refused.
+  - **Notice:** the hst-4 notice is corrected: only the `AGENTS` files reach
+    the model now.
+  - **Checks run:** on the real CLI the module's argv let no body through,
+    and the negative control let both host bodies through.
+  - **Guard proof:** six mutations fail the tests, two of them only at the
+    argv assertion.

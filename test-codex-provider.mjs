@@ -46,7 +46,7 @@ function hasPair(args, flag, value) {
 
 // The request a 0.174.0 CLI builds for these args, following C2's record:
 // which catalog fields and which switches each tool depends on.
-function fakeRequestBody(args, stdin, { signedIn = true, extraTools = [], systemConfig = '' } = {}) {
+function fakeRequestBody(args, stdin, { signedIn = true, extraTools = [], systemConfig = '' } = {}, env = {}) {
   const catalog = JSON.parse(fs.readFileSync(JSON.parse(argValue(args, 'model_catalog_json')), 'utf8'));
   const requested = args.includes('-m') ? args[args.indexOf('-m') + 1] : '';
   const sorted = [...catalog.models].sort((a, b) => a.priority - b.priority);
@@ -82,6 +82,18 @@ function fakeRequestBody(args, stdin, { signedIn = true, extraTools = [], system
   if (system.includes('[tools.update_plan]') && argValue(args, 'tools.update_plan.enabled') !== 'false') extra.push('update_plan');
   top.push(...extraTools.map(name => ({ type: 'function', name })));
   const instruction = JSON.parse(argValue(args, 'developer_instructions'));
+  // hst-9 (recorded on 0.174.0): `$name` in user text loads that host skill's
+  // whole SKILL.md unless skills.config turns its path off.
+  const disabledSkills = argValue(args, 'skills.config') || '';
+  const skillMessages = [];
+  for (const [, name] of String(stdin).matchAll(/\$([A-Za-z0-9_-]+)/g)) {
+    for (const root of [env.CODEX_HOME && path.join(env.CODEX_HOME, 'skills'), env.HOME && path.join(env.HOME, '.agents', 'skills')]) {
+      const file = root && path.join(root, name, 'SKILL.md');
+      if (file && fs.existsSync(file) && !disabledSkills.includes(JSON.stringify(file))) {
+        skillMessages.push({ type: 'message', role: 'user', content: [{ type: 'input_text', text: `<skill>\n${fs.readFileSync(file, 'utf8')}` }] });
+      }
+    }
+  }
   return {
     model: entry.slug || requested,
     input: [
@@ -92,7 +104,8 @@ function fakeRequestBody(args, stdin, { signedIn = true, extraTools = [], system
       }] : []),
       { type: 'message', role: 'developer', content: [{ type: 'input_text', text: 'Synthetic base instructions.' }] },
       { type: 'message', role: 'developer', content: [{ type: 'input_text', text: instruction }] },
-      { type: 'message', role: 'user', content: [{ type: 'input_text', text: stdin }] }
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: stdin }] },
+      ...skillMessages
     ],
     ...(top.length ? { tools: top } : {}),
     tool_choice: 'auto'
@@ -130,12 +143,13 @@ function fakeCli(overrides = {}) {
         const response = await fetch(`${JSON.parse(checkBase)}/responses`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(fakeRequestBody(args, spec.stdin, state))
+          body: JSON.stringify(fakeRequestBody(args, spec.stdin, state, spec.env))
         });
         call.checkResponse = await response.text();
       }
       return { exitCode: 0, stdout: stream('success.jsonl'), stderr: '' };
     }
+    call.request = fakeRequestBody(args, spec.stdin, state, spec.env);
     state.generations.push(call);
     return state.generation(call);
   };
@@ -166,7 +180,9 @@ function expectedExecArgs(cwd, model) {
     '--disable', 'shell_snapshot', '--disable', 'image_generation', '--disable', 'token_budget',
     '-c', 'tools.experimental_request_user_input.enabled=false',
     '-c', 'tools.update_plan.enabled=false',
-    '-c', 'web_search="disabled"'
+    '-c', 'web_search="disabled"',
+    '-c', 'skills.include_instructions=false',
+    '-c', 'skills.bundled.enabled=false'
   ];
 }
 
@@ -905,13 +921,16 @@ async function testAccountFiles(m) {
     skill(path.join(codexHome, 'skills', '.system'), 'bundled');
     fs.writeFileSync(path.join(codexHome, 'skills', 'notes.txt'), 'not a skill');
     skill(path.join(home, '.agents', 'skills'), 'three');
-    assert.deepStrictEqual(await m.inspectCodexAccountFiles(env), { agentsMd: true, agentsOverrideMd: false, skills: 3 },
-      'AGENTS.md and the skills under the Codex home and ~/.agents/skills count; bundled .system skills do not');
-    assert.strictEqual(m.describeCodexAccountFiles(await m.inspectCodexAccountFiles(env)),
-      "the account's AGENTS.md and 3 installed skills");
+    const adminSkills = path.join(root, 'admin-skills');
+    skill(adminSkills, 'four');
+    assert.deepStrictEqual(await m.inspectCodexAccountFiles(env, adminSkills), { agentsMd: true, agentsOverrideMd: false, skills: 4 },
+      'AGENTS.md and the skills under the Codex home, ~/.agents/skills and the admin root count; bundled .system skills do not');
+    assert.deepStrictEqual(await m.inspectCodexAccountFiles(env), { agentsMd: true, agentsOverrideMd: false, skills: 3 });
+    assert.strictEqual(m.describeCodexAccountFiles(await m.inspectCodexAccountFiles(env)), "the account's AGENTS.md",
+      'Skills no longer reach the model (hst-9), so the notice names only the instructions');
     fs.writeFileSync(path.join(codexHome, 'AGENTS.override.md'), 'PRIVATE_OVERRIDE');
     assert.strictEqual(m.describeCodexAccountFiles(await m.inspectCodexAccountFiles(env)),
-      "the account's AGENTS.override.md (used in place of its AGENTS.md) and 3 installed skills");
+      "the account's AGENTS.override.md (used in place of its AGENTS.md)");
     const { CODEX_HOME: _unused, ...noCodexHome } = env;
     fs.mkdirSync(path.join(home, '.codex'));
     fs.writeFileSync(path.join(home, '.codex', 'AGENTS.override.md'), 'PRIVATE_OVERRIDE');
@@ -934,7 +953,7 @@ async function testAccountFiles(m) {
     assert.strictEqual(await m.callCodex({ prompt: 'x', env, runner: cli.runner, logger }), 'HERON-C1',
       'The account files never stop a turn');
     assert.deepStrictEqual(lines, [
-      "[Codex] This call also sends the model the account's AGENTS.override.md (used in place of its AGENTS.md) and 3 installed skills."
+      "[Codex] This call also sends the model the account's AGENTS.override.md (used in place of its AGENTS.md)."
     ]);
     assert.strictEqual(lines.join('').includes('PRIVATE'), false, 'The log names files, never their contents');
     const status = await m.getCodexStatus({ env, runner: cli.runner });
@@ -954,9 +973,11 @@ async function testAccountFiles(m) {
       { agentsMd: false, agentsOverrideMd: false, skills: 5 }
     ]) {
       const text = codexStatusText({ installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0', toolChecks: [], accountFiles: files });
+      const described = m.describeCodexAccountFiles(files);
+      const skillsText = files.skills > 0 ? ` · ${files.skills} installed skill${files.skills === 1 ? ' is' : 's are'} kept out of game turns` : '';
       assert.strictEqual(text.message,
-        `Signed in with ChatGPT · v0.174.0 · tool check runs before the first turn · every turn also sends the model ${m.describeCodexAccountFiles(files)}`,
-        'The Codex row says plainly what reaches every turn');
+        `Signed in with ChatGPT · v0.174.0 · tool check runs before the first turn${described ? ` · every turn also sends the model ${described}` : ''}${skillsText}`,
+        'The Codex row says plainly what reaches every turn, and that skills are kept out');
     }
     assert.strictEqual(codexStatusText({ installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0', toolChecks: [],
       accountFiles: { agentsMd: false, agentsOverrideMd: false, skills: 0 } }).message,
@@ -1011,6 +1032,50 @@ async function testDotenv(m) {
     fs.writeFileSync(path.join(home, '.codex', '.env'), 'OPENAI_BASE_URL=http://PRIVATE.invalid\n');
     await assert.rejects(m.callCodex({ prompt: 'x', env: defaultHome, runner: cli.runner }), refused,
       'Without CODEX_HOME the default $HOME/.codex is checked');
+  } finally {
+    m.resetCodexToolChecks();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+// hst-9: a player's `$name` must not pull a host skill's SKILL.md into the
+// request; every host skill is turned off by path, and the turn still runs.
+async function testSkillMentions(m) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-skills-'));
+  try {
+    const codexHome = path.join(root, 'codex-home');
+    const home = path.join(root, 'home');
+    const writeSkill = (dir, name) => {
+      fs.mkdirSync(path.join(dir, name), { recursive: true });
+      fs.writeFileSync(path.join(dir, name, 'SKILL.md'), `---\nname: ${name}\ndescription: d\n---\nPRIVATE_SKILL_BODY_${name}\n`);
+      return path.join(dir, name, 'SKILL.md');
+    };
+    const homeSkill = writeSkill(path.join(codexHome, 'skills'), 'lore');
+    const userSkill = writeSkill(path.join(home, '.agents', 'skills'), 'notes');
+    writeSkill(path.join(codexHome, 'skills', '.system'), 'imagegen');
+    const env = { ...SERVER_ENV, HOME: home, CODEX_HOME: codexHome };
+    m.resetCodexToolChecks();
+    const cli = fakeCli();
+    const lines = [];
+    assert.strictEqual(await m.callCodex({
+      prompt: 'The player says: I cast $lore, then $notes, then $imagegen.', env, runner: cli.runner,
+      logger: { warn: line => lines.push(line) }, adminSkillsRoot: ''
+    }), 'HERON-C1', 'Turns naming skills still run');
+    const [generation] = cli.generations;
+    assert.strictEqual(argValue(generation.args, 'skills.config'),
+      `[{path=${JSON.stringify(homeSkill)},enabled=false},{path=${JSON.stringify(userSkill)},enabled=false}]`,
+      'Every host skill is turned off by path, the bundled set by its own switch');
+    assert.strictEqual(argValue(cli.checks[0].args, 'skills.config'), argValue(generation.args, 'skills.config'),
+      'The check runs the same skills configuration');
+    assert.strictEqual(JSON.stringify(generation.request).includes('PRIVATE_SKILL_BODY'), false,
+      "A player's skill mention brings no SKILL.md into the request");
+    assert.deepStrictEqual(lines, [], 'No instructions file, nothing logged');
+    const status = await m.getCodexStatus({ env, runner: cli.runner, adminSkillsRoot: '' });
+    assert.strictEqual(status.accountFiles.skills, 2);
+    assert.strictEqual(status.toolChecks.length, 1, 'The skill set is part of the fingerprint the status row matches');
+    writeSkill(path.join(codexHome, 'skills'), 'later');
+    await m.callCodex({ prompt: 'x', env, runner: cli.runner, adminSkillsRoot: '' });
+    assert.strictEqual(cli.checks.length, 2, 'A skill installed after a pass changes the argv, so the check runs again');
   } finally {
     m.resetCodexToolChecks();
     fs.rmSync(root, { recursive: true, force: true });
@@ -1091,4 +1156,5 @@ export async function runCodexProviderTests({ AIClient, isTransientAiError }) {
   await testStatus(m);
   await testAccountFiles(m);
   await testDotenv(m);
+  await testSkillMentions(m);
 }

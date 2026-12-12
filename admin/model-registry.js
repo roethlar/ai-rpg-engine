@@ -286,8 +286,10 @@ export function codexStatusText(status) {
     ? ` · tool check failed: ${failed.join(', ')}`
     : passed.length > 0 ? ` · tool check passed: ${passed.join(', ')}` : ' · tool check runs before the first turn';
   const account = codexAccountFilesText(status.accountFiles);
+  const skills = Number.isInteger(status.accountFiles?.skills) ? status.accountFiles.skills : 0;
+  const skillsText = skills > 0 ? ` · ${skills} installed skill${skills === 1 ? ' is' : 's are'} kept out of game turns` : '';
   return {
-    message: `Signed in with ChatGPT${version}${tool}${account ? ` · every turn also sends the model ${account}` : ''}`,
+    message: `Signed in with ChatGPT${version}${tool}${account ? ` · every turn also sends the model ${account}` : ''}${skillsText}`,
     ok: failed.length === 0
   };
 }
@@ -295,10 +297,8 @@ export function codexStatusText(status) {
 // The same wording as the provider's log line (codex-provider.js,
 // describeCodexAccountFiles); the admin page cannot import that module.
 function codexAccountFilesText(files) {
-  const parts = [];
-  if (files?.agentsOverrideMd) parts.push(files.agentsMd ? 'AGENTS.override.md (used in place of its AGENTS.md)' : 'AGENTS.override.md');
-  else if (files?.agentsMd) parts.push('AGENTS.md');
-  const skills = Number.isInteger(files?.skills) ? files.skills : 0;
-  if (skills > 0) parts.push(`${skills} installed skill${skills === 1 ? '' : 's'}`);
-  return parts.length > 0 ? `the account's ${parts.join(' and ')}` : '';
+  if (files?.agentsOverrideMd) {
+    return `the account's ${files.agentsMd ? 'AGENTS.override.md (used in place of its AGENTS.md)' : 'AGENTS.override.md'}`;
+  }
+  return files?.agentsMd ? "the account's AGENTS.md" : '';
 }
