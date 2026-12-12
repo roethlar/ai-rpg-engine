@@ -25,17 +25,17 @@ the documentation an operator follows.
 - A1: an unauthenticated health endpoint the deploy tooling and the portal
   can poll.
 - A2: README hosting guidance, and a correction of the stale Ollama section.
-- A3: Docker (independent of the native hosting): the image is built from
-  the committed tree so it never carries `.env`, data or untracked files;
-  Compose passes `.env` at runtime, passes `ADMIN_SECRET`, and pins the
-  database inside its volume.
+- A3: withdrawn from this plan (see "Docker, recorded for a separate
+  plan" below).
 - A4: only if H1 is ruled "open": an explicit open-access production mode,
   for native installations only.
 
 Non-goals: gameplay, rules, UI or provider behaviour; the pending gameplay
 verification run and the open playtests (they gate game quality, not hosting:
 see H2); a Codex provider (H3); remote-player connectivity, which the
-2026-07-09 decision keeps with the owner. Hosting does not change the
+2026-07-09 decision keeps with the owner; the Docker packaging defects
+recorded below (the owner's server runs the app natively). Hosting does not
+change the
 maturity statements in `.agents/repo-guidance.md` and `.agents/state.md`:
 there is still no shipped or player-validated game.
 
@@ -159,7 +159,7 @@ there is still no shipped or player-validated game.
 
 ## Slices
 
-One slice per commit, each with its records. Order: A0, A1, A2, A3; A4 only
+One slice per commit, each with its records. Order: A0, A1, A2; A4 only
 after H1 = (b). Verification entry point: `node test.js` (repo guidance);
 docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
 `public/theme-vars.js`, so the browser suite is not required.
@@ -245,18 +245,20 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   stop. A copy of the stopped data folder (or a snapshot of it) is enough
   only when that database is inside it; otherwise also copy the database
   (with its `-wal` and `-shm`, or `sqlite3 <that database> ".backup
-  <file>"`). Check a restore in isolation: put the restored database and
-  media in a new folder, start a second instance on another port with
-  `RPG_DB_PATH` pointing at the restored database and `data` at the
-  restored media, the live ones out of its reach and no provider or voice
-  settings in its environment. Compare offline against a record made when
-  the backup was taken: campaign and turn counts and a list of the media
-  files with their checksums. Zero campaigns and an empty media list are
-  valid results (a new install, or procedural art only). Never play a
-  narration to check it (a missing manifest makes the app synthesize a new
-  one when a voice provider is configured); read the files. A non-empty
-  restore is exercised separately with a disposable instance holding the
-  imported `test-fixtures/campaign-bundle-v1.json`; upgrade
+  <file>"`). Check a restore offline, before anything starts on it (a
+  start would create a missing database and run migrations, and a running
+  copy listens on every address and holds the restored provider settings):
+  restore into a new folder; confirm the backup tool's own content
+  verification passed (or compare file checksums with a list made at backup
+  time); open the restored database read-only and require
+  `PRAGMA integrity_check` to say `ok` and the `campaigns`, `turns` and
+  `server_settings` tables to exist and read; compare campaign and turn
+  counts with a record made at backup time when there is one; check that
+  every narration segment a manifest names and every image the database
+  records is present. An initialized database with no campaigns, or
+  holding only settings, and an empty media folder are valid results.
+  Never play a narration to check it (a missing manifest makes the app
+  synthesize a new one when a voice provider is configured); upgrade
   (`npm ci`, `node test.js` in a directory without `.env`, `npm prune
   --omit=dev`, then restart; copy the data first because migrations run at
   start and are not reversible); a generic systemd unit example whose
@@ -268,63 +270,28 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   allowed only at that origin; an Ollama on another machine must listen
   beyond loopback (`OLLAMA_HOST`).
 - "Docker Installation": the image cannot use the `claude-code` provider;
-  set `ADMIN_SECRET` (after A3); the open-access mode (A4, if adopted) is
-  not offered through Compose.
+  and, until the separate Docker plan lands, a warning: build only from a
+  clean clone (the image copies the whole folder, `.env` and `data/`
+  included), and `/admin`'s API needs `ADMIN_SECRET` in that `.env`.
 - Verify: `git diff --check`.
 
-### A3 — Docker build context and Compose
+### Docker, recorded for a separate plan (formerly A3)
 
-Independent of hosting on the owner's server (which runs natively); it makes
-the documented Docker path safe.
-
-- The image is built only from the committed tree. A tracked file
-  `BUILD_SOURCE` holds `$Format:%H$` and `.gitattributes` marks it
-  `export-subst`, so `git archive` writes the commit id into it and a
-  working folder keeps the placeholder. The Dockerfile copies `BUILD_SOURCE`
-  first and refuses to continue unless it holds a 40-hex id ("Build the
-  image with npm run docker:build (from the committed tree)"), before
-  `COPY . .` can take anything else; after that copy it writes the id to
-  `REVISION`, so `/healthz` names the commit in Docker too. `package.json`
-  gains `"docker:build": "git archive --format=tar HEAD | docker build -t
-  aetheria-gm:local -"`; `docker-compose.yml` uses `image:
-  aetheria-gm:local` instead of `build: .`. Untracked files (a local
-  database anywhere, `.env`, scratch files in `admin/` or `public/`)
-  therefore never reach an image, and a plain `docker build .` fails with
-  that message.
-- `docker-compose.yml`, runtime configuration instead of the copied `.env`:
-  `env_file: [{ path: .env, required: false }]` (Compose 2.24 or later), so
-  every setting in `.env` (custom and image endpoints, xAI and other keys,
-  per-role settings) reaches the container without being in the image;
-  `environment` adds `ADMIN_SECRET=${ADMIN_SECRET:-}` and
-  `TRUST_PROXY=${TRUST_PROXY:-}` and pins
-  `RPG_DB_PATH=/usr/src/app/data/rpg_engine.db`, which overrides any
-  `RPG_DB_PATH` in `.env`, so campaigns always live in the `rpg-data`
-  volume (README: a different path needs its own volume). The required
-  `ACCESS_SECRET` stays.
-- README "Docker Installation": `npm run docker:build`, then
-  `docker compose up -d`; the image has no Claude Code; open mode (A4) is
-  not offered through Compose.
-- Verify: `git diff --check`; `node -e` parse of `package.json`; `git
-  archive HEAD BUILD_SOURCE | tar -xO` prints the commit id, while the
-  working copy still holds the placeholder. Not runnable here (no container
-  runtime on the authoring host), so the commit says so and the first
-  Docker host runs, from a checkout holding a dummy `.env`
-  (`ACCESS_SECRET` and `ADMIN_SECRET` dummies, a dummy
-  `CUSTOM_ENDPOINT_URL`, and `RPG_DB_PATH=/tmp/x.sqlite`) and untracked
-  `admin/scratch.db`, `public/scratch.txt`, `local-config.js` and
-  `data/marker`: `docker build .` fails with the message; `docker compose
-  config`; `npm run docker:build`; `docker run --rm aetheria-gm:local find
-  /usr/src/app -maxdepth 2 -not -path '*/node_modules*'` shows none of the
-  untracked files and no `.env`; with a disposable volume
-  (`COMPOSE_PROJECT_NAME` set to a scratch name), `docker compose up -d`,
-  import `test-fixtures/campaign-bundle-v1.json` with `POST
-  /api/campaigns/import` and the dummy host token (no model call), note its
-  campaign id and title ("Shadows of the Sunken Sands"), `docker compose
-  down` and `up -d` again: the same id and title are listed (the pinned
-  path, not `/tmp/x.sqlite`); `POST /api/admin/verify` answers 401 with a
-  wrong password and 200 with the dummy `ADMIN_SECRET`; `docker compose exec
-  aetheria-gm printenv CUSTOM_ENDPOINT_URL` shows the dummy endpoint;
-  `GET /healthz` names the commit; then `docker compose down -v`.
+Not needed to host the app natively, and withdrawn from this plan after four
+review passes kept widening it. The defects stand as found (Facts, Docker):
+the build copies the whole working folder, so a configured checkout's
+`.env`, local databases and other untracked files enter the image and its
+layers; settings reach the container only through that copied `.env`;
+Compose does not pass `ADMIN_SECRET`; and a `RPG_DB_PATH` in `.env` can move
+the database out of the `rpg-data` volume. The approach reviewed so far, for
+that plan to start from: build only from a fresh `git archive` of a commit
+in a temporary context holding just the Dockerfile and that archive, which
+the Dockerfile consumes explicitly; pass `.env` at runtime with `env_file`;
+pass `ADMIN_SECRET`; pin `RPG_DB_PATH` inside the volume; and prove it on a
+Docker host with untracked scratch files (also in a previously unpacked
+release), dummy secrets, the committed import fixture
+(`test-fixtures/campaign-bundle-v1.json`, no model call), and a smoke-test
+override with its own image tag, container name, loopback port and volume.
 
 ### A4 — Open-access production mode (only if H1 = (b); native only)
 
@@ -431,3 +398,23 @@ approval of the plan is what approves them.
   drill assumes campaigns and media exist; MEDIUM: a timing threshold can
   reject a healthy release under load) — admitted, the same as the changes
   above, repaired in this plan.
+- Fifth pass, openreview codex (`gpt-6.2-astra` @ xhigh, as above) over
+  `24f32fb244fbe65b6a8f2dc7e9b4d0687dccfcb5..bc1e4747bce2b1dfc0671ded44ab11e8457eb367`:
+  acceptable_with_changes; 2026-12-12 00:41:45–00:44:53 UTC; resolved model
+  not reported; capability proof succeeded; every command a read. Material
+  changes: (1) verify the restored database and media before anything can
+  start on them, and (2) keep any restore check away from the LAN and
+  providers — adopted together: A2's restore check is offline only
+  (read-only open, integrity, expected tables, counts, references, the
+  backup tool's content verification), with no second instance; (3) the
+  Git archive as the Dockerfile's only input, tested from an unpacked
+  release, and (4) a smoke-test override with its own tag, container name
+  and port — not adopted here: the Docker work is withdrawn from this plan
+  (it is not needed for the native hosting this plan serves, and four
+  passes kept widening it); both are recorded as the starting point of a
+  separate Docker plan. Findings: four (HIGH: a start can hide a missing
+  restored database; HIGH: an alternate port does not isolate a restored
+  copy; HIGH: the build marker survives an unpacked release; MEDIUM: the
+  smoke test collides with a running deployment) — the first two admitted
+  and repaired; the last two admitted and moved, with the Docker work, to
+  the separate plan.
