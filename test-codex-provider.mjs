@@ -120,6 +120,7 @@ function fakeCli(overrides = {}) {
     catalog: fakeCatalog(),
     signedIn: true,
     checkPosts: true,
+    execAuth: 'chatgpt',
     extraTools: [],
     generation: () => ({ exitCode: 0, stdout: stream('success.jsonl'), stderr: '' }),
     calls: [],
@@ -140,9 +141,14 @@ function fakeCli(overrides = {}) {
     if (checkBase) {
       state.checks.push(call);
       if (state.checkPosts) {
+        // hst-10 (recorded): OpenAI authentication sends a bearer token, and a
+        // ChatGPT sign-in also chatgpt-account-id.
+        const auth = state.execAuth === 'chatgpt'
+          ? { authorization: 'Bearer synthetic', 'chatgpt-account-id': 'synthetic' }
+          : state.execAuth === 'api-key' ? { authorization: 'Bearer synthetic' } : {};
         const response = await fetch(`${JSON.parse(checkBase)}/responses`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', ...auth },
           body: JSON.stringify(fakeRequestBody(args, spec.stdin, state, spec.env))
         });
         call.checkResponse = await response.text();
@@ -182,7 +188,8 @@ function expectedExecArgs(cwd, model) {
     '-c', 'tools.update_plan.enabled=false',
     '-c', 'web_search="disabled"',
     '-c', 'skills.include_instructions=false',
-    '-c', 'skills.bundled.enabled=false'
+    '-c', 'skills.bundled.enabled=false',
+    '-c', 'cli_auth_credentials_store="file"'
   ];
 }
 
@@ -620,6 +627,27 @@ async function testSignInAndFailures(m) {
   }).runner });
   assert.deepStrictEqual([rejectedStatus.installed, rejectedStatus.signedIn, rejectedStatus.authMethod],
     [true, false, 'unknown'], 'The status row carries the unrecognised answer as unknown');
+  // hst-10: the stores of `login status` and `exec` hold different logins.
+  // Status (pinned to the same store) says ChatGPT, but the run itself
+  // authenticates with an API key: the check refuses, and nothing is stored.
+  for (const execAuth of ['api-key', 'none']) {
+    m.resetCodexToolChecks();
+    const mixed = fakeCli({ execAuth });
+    await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: mixed.runner }), refusedSignIn,
+      `A run that authenticates with ${execAuth === 'none' ? 'no sign-in' : 'an API key'} is refused despite a ChatGPT status`);
+    assert.strictEqual(mixed.generations.length, 0);
+    mixed.execAuth = 'chatgpt';
+    assert.strictEqual(await m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: mixed.runner }), 'HERON-C1',
+      'The refusal was not stored');
+  }
+  m.resetCodexToolChecks();
+  const pinned = fakeCli();
+  await m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: pinned.runner });
+  for (const call of pinned.calls.filter(c => c.args[0] !== '--version')) {
+    assert.strictEqual(argValue(call.args, 'cli_auth_credentials_store'), '"file"',
+      `${call.args[0]} reads the pinned credential store`);
+    assert.strictEqual(argValue(call.args, 'forced_login_method'), undefined, 'forced_login_method (which logs out) is never passed');
+  }
   const notInstalled = fakeCli({ version: 'garbled' });
   await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: notInstalled.runner }),
     error => error.code === 'EXECUTABLE_UNAVAILABLE');
@@ -801,7 +829,8 @@ async function testTimeoutRetryEndToEnd(m, { AIClient }) {
       const base = value('model_providers.aetheria_tool_check.base_url');
       if (base) {
         const body = { model: 'fake-sol', input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: stdin }] }] };
-        await (await fetch(JSON.parse(base) + '/responses', { method: 'POST', body: JSON.stringify(body) })).text();
+        const headers = { authorization: 'Bearer synthetic', 'chatgpt-account-id': 'synthetic' };
+        await (await fetch(JSON.parse(base) + '/responses', { method: 'POST', headers, body: JSON.stringify(body) })).text();
         process.stdout.write(fs.readFileSync(path.join(${fixtures}, 'success.jsonl'), 'utf8'));
         process.exit(0);
       }

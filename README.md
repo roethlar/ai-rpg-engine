@@ -95,6 +95,10 @@ Code does not expose a documented machine-readable account model catalog.
 
 **Codex subscription provider**: install the Codex CLI and sign the server process's account in
 with ChatGPT (`codex login`), then set `AI_PROVIDER=codex` or assign a `codex` model in `/admin`.
+The provider reads credentials only from Codex's file store (`auth.json` in the Codex home, the
+default; a sign-in kept in the system keyring is not seen). It checks the sign-in before every call,
+and checks again inside the CLI's run itself, so a run that would authenticate any other way is
+refused. It never passes `forced_login_method`, which logs the account out on a mismatch.
 `codex login status` must say "Logged in using ChatGPT": an API-key sign-in, or none, is refused,
 and `OPENAI_API_KEY`, `CODEX_API_KEY` and other provider variables never reach the CLI (it gets only
 `HOME`, `PATH`, `LANG` and, when set, `CODEX_HOME`). The CLI would load a `.env` file in its Codex

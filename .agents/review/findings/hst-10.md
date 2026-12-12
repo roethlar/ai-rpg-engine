@@ -1,0 +1,82 @@
+# hst-10: The sign-in check and the generation could read different credential stores
+
+**Severity**: HIGH — the subscription-only rule could be checked against one store and a turn run on
+another: refused despite a valid sign-in, or run on an API-key login after the ChatGPT check passed.
+
+**Status**: Fixed (not re-reviewed)
+
+**Branch**: `master` (one finding per commit)
+
+**Commit**: the `fix:` commit that adds this record
+
+## Evidence
+
+At reviewed SHA `e6360a1783d7f9b1829f96e50e01f1251c527951`, `requireChatGptSignIn` ran
+`codex login status`. That command reads the account's `config.toml`, having no
+`--ignore-user-config`. The generation's `codex exec --ignore-user-config` does not read it. Neither
+pinned `cli_auth_credentials_store`. Both tags offer `file` (the default), `keyring`, `auto` and
+`ephemeral` (`config.schema.json`), and `login status` loads auth through its configuration
+(`cli/src/login.rs`).
+
+## Predicted observable failure
+
+With the account's configuration selecting another store, `login status` and `exec` see different
+logins.
+
+Reproduced on 0.174.0, no model, scratch Codex home, no keyring touched:
+- `config.toml` selected the `ephemeral` store, and the file store held a synthetic API key.
+- `codex login status` said "Not logged in".
+- `codex exec --ignore-user-config` authenticated a loopback OpenAI-authenticated provider with
+  exactly that synthetic key.
+
+Also observed: `-c forced_login_method="chatgpt"` refused the key, then logged out, deleting the
+stored login. On the owner's own Codex home that could sign the owner out, so it is not used.
+
+## What
+
+The provider's sign-in check did not read the credentials the generation uses, and nothing in the
+generation's own context enforced a ChatGPT sign-in.
+
+## Approach
+
+- `-c cli_auth_credentials_store="file"` joins the switches, so `login status`, `debug models`, the
+  check and the generation all read the same store.
+- Subscription authentication is now also enforced inside the CLI's run. The check's endpoint
+  records header names (never values). The check refuses with `SUBSCRIPTION_AUTH_REQUIRED`, and
+  stores nothing, unless every request carried both `authorization` and `chatgpt-account-id`.
+  Recorded on 0.174.0: a ChatGPT sign-in sends both, while an API key sends the token alone.
+- The README says the sign-in must be in the file store, and that `forced_login_method` is never
+  passed.
+
+## Files changed
+
+- `codex-provider.js` — the pinned store; header names in the check endpoint; the sign-in
+  requirement in `runToolCheck`.
+- `test-codex-provider.mjs` — the fake CLI authenticates the check per `execAuth`. A status of
+  ChatGPT with a run on an API key, or on no sign-in, is refused and not stored. The pinned store
+  is asserted on every CLI call, and `forced_login_method` is asserted absent. The end-to-end fake
+  sends a ChatGPT sign-in's headers.
+- `README.md` — the Codex section.
+
+## Guard proof
+
+Each of these fails the tests, and each was restored:
+- the store not pinned;
+- no sign-in check in the run;
+- a bearer token alone accepted.
+
+On the real CLI, the owner's sign-in passes with the pinned store. The module's check, run directly
+on the scratch home holding a synthetic API key, refused with `SUBSCRIPTION_AUTH_REQUIRED`.
+
+## Known gaps
+
+- A sign-in kept only in the system keyring is not seen: the provider reads only the file store.
+- The in-run check happens when the tool check runs (stored for a passing configuration). Later
+  calls rely on the pinned-store `login status`, which now reads the same store as `exec`.
+- The keyring path itself was not exercised, by instruction.
+
+## Reviewer comments
+
+Reviewer: codex / gpt-6.2-astra / xhigh / not stated — as in `hst-6`. Codex's finding K5. Its
+approach was adopted (one store explicitly, and subscription authentication enforced in the
+generation context) without `forced_login_method`, whose log-out was found here.

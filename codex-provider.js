@@ -63,7 +63,12 @@ export const CODEX_CONFIG_SWITCHES = Object.freeze([
   // hst-9: no skills listing and no bundled skills in game turns; host skills
   // are turned off one by one by path (codexSkillArgs).
   '-c', 'skills.include_instructions=false',
-  '-c', 'skills.bundled.enabled=false'
+  '-c', 'skills.bundled.enabled=false',
+  // hst-10: one credential store for status, catalog, check and generation.
+  // `login status` reads the account's config.toml and `exec` ignores it, so
+  // unpinned they could read different stores. forced_login_method is not
+  // used: on a mismatch it logs the account out.
+  '-c', 'cli_auth_credentials_store="file"'
 ]);
 
 function providerError(message, { status, transient = false, code } = {}) {
@@ -521,9 +526,14 @@ function sseCompletion() {
   return events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join('');
 }
 
-/** A loopback Responses-API endpoint that records what the CLI would send a model. */
+/**
+ * A loopback Responses-API endpoint that records what the CLI would send a
+ * model: each body, and each request's header names (never values; the
+ * bearer token the check's OpenAI authentication sends is discarded).
+ */
 export async function startToolCheckEndpoint() {
   const bodies = [];
+  const headerNames = [];
   const server = http.createServer((req, res) => {
     const chunks = [];
     let bytes = 0;
@@ -544,6 +554,7 @@ export async function startToolCheckEndpoint() {
           try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (error) { body = null; }
         }
         bodies.push(body);
+        headerNames.push(Object.keys(req.headers).map(name => name.toLowerCase()));
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
         res.end(sseCompletion());
         return;
@@ -559,6 +570,7 @@ export async function startToolCheckEndpoint() {
   return {
     baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
     bodies,
+    headerNames,
     close: () => new Promise(resolve => {
       server.closeAllConnections?.();
       server.close(() => resolve());
@@ -647,6 +659,12 @@ async function runToolCheck({ catalogJson, model, run, workspace, skillFiles }) 
     const inspection = inspectCodexToolRequests(endpoint.bodies);
     if (result.exitCode !== 0 || !inspection.conclusive) {
       throw providerError('Codex tool check could not read the model request.', { code: 'TOOL_CHECK_INCONCLUSIVE' });
+    }
+    // hst-10: subscription authentication in the generation context. A
+    // ChatGPT sign-in sends chatgpt-account-id with its bearer token; an API
+    // key sends the token alone (recorded on 0.174.0).
+    if (!endpoint.headerNames.every(names => names.includes('authorization') && names.includes('chatgpt-account-id'))) {
+      throw providerError('Codex is not signed in through a ChatGPT subscription.', { code: 'SUBSCRIPTION_AUTH_REQUIRED' });
     }
     return inspection;
   } finally {

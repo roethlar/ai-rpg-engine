@@ -28,13 +28,22 @@ to `docs/history/state-archive.md`.
   - hst-4, the account's Codex instructions and skills, now detected and shown, not prevented;
   - hst-5, a rejected configuration no longer reported as a missing sign-in.
 
-  Fable's second pass verified hst-1 to hst-3; hst-4 and hst-5 are not re-reviewed. The
-  plan's Review section and `.agents/review/index.md` hold them; active review loop: see that
-  index. Open owner question, raised by the orchestrating session: whether the host's service
-  gets a Codex home of its own (hst-4).
+  Fable's second pass verified hst-1 to hst-3. Codex's review over `f19013c..e6360a1` closed
+  hst-1 to hst-5 but was not acceptable: five HIGH findings, all admitted and fixed one commit
+  each, none re-reviewed:
+  - hst-6, image generation hidden from the tool check (C2's record is corrected);
+  - hst-7, a stored check outliving the system configuration;
+  - hst-8, the Codex home's `.env`, now a refusal;
+  - hst-9, `$name` skill mentions, host skills now kept out;
+  - hst-10, mismatched credential stores.
 
-  Next: Codex's review of A0, A1, A2 and A5 (the owner's order). Then phase 2, which includes
-  the plan's step running the Codex check on the host's own CLI before players use it.
+  The plan's Review section and `.agents/review/index.md` hold them; active review loop: see
+  that index. No further live turn was used (3 of 10). Open owner question, raised by the
+  orchestrating session: whether the host's service gets a Codex home of its own (hst-4).
+
+  Next: a re-review of hst-6 to hst-10, if the orchestrating session dispatches one. Then
+  phase 2, which includes the plan's step running the Codex check on the host's own CLI
+  (0.165.0) before players use it.
   The 2026-12-12 decision records the key-rights auth workstream as
   next. The host side lives in the owner's private host-configuration repository, never here
   (public mirror). Hosting does not make the game shipped or validated. Open item, not hosting

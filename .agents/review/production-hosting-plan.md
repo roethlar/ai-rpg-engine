@@ -896,6 +896,11 @@ the host to a CLI version where the check passes (host work), or amend A5's
 switch set from new C2 evidence recorded for that version. Never drop the
 check.
 
+Two preconditions show up in the same run. The provider refuses while the
+Codex home holds a `.env` file (hst-8), and it reads the sign-in only from the
+file credential store (hst-10), so a sign-in kept in the keyring reads as
+"Not logged in".
+
 ## Review
 
 Dispatched on the orchestrating session's instruction for this work, which
@@ -1302,3 +1307,23 @@ on 0.174.0 with stub runs and synthetic markers, never the owner's real
     and the negative control let both host bodies through.
   - **Guard proof:** six mutations fail the tests, two of them only at the
     argv assertion.
+- **hst-10 (K5, HIGH), admitted, fixed.**
+  - **The finding:** `login status`, which reads the account's
+    `config.toml`, and `exec`, which ignores it, could read different
+    credential stores.
+  - **Reproduced** on 0.174.0 with a scratch home: its `config.toml`
+    selected the `ephemeral` store and its file store held a synthetic API
+    key. Status said "Not logged in", while `exec` authenticated a loopback
+    provider with that key. No keyring was touched.
+  - **Found on the way:** `forced_login_method="chatgpt"` deletes the stored
+    login on a mismatch, so it is not used.
+  - **Fix:**
+    - `cli_auth_credentials_store="file"` is pinned for status, catalog,
+      check and generation.
+    - The check now enforces subscription authentication inside the CLI's
+      run. Its endpoint requires `authorization` and `chatgpt-account-id`
+      header names (recorded: an API key sends only the first), and a
+      refusal is not stored.
+  - **Checks run:** the owner's sign-in passes on the real CLI, and the
+    synthetic API key is refused inside the run.
+  - **Guard proof:** three mutations fail the tests.
