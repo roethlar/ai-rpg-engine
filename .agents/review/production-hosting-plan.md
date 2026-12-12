@@ -34,9 +34,11 @@ Non-goals: gameplay, rules, UI or provider behaviour; the pending gameplay
 verification run and the open playtests (they gate game quality, not hosting:
 see H2); a Codex provider (H3); remote-player connectivity, which the
 2026-07-09 decision keeps with the owner; the Docker packaging defects
-recorded below (the owner's server runs the app natively). Hosting does not
-change the
-maturity statements in `.agents/repo-guidance.md` and `.agents/state.md`:
+recorded below. This plan assumes the recommended native install (the host
+plan's Docker-or-native decision); if the owner chooses Docker there, the
+Docker work below and a Claude Code install inside the image come back
+into scope before any deployment. Hosting does not change the maturity
+statements in `.agents/repo-guidance.md` and `.agents/state.md`:
 there is still no shipped or player-validated game.
 
 ## Owner decisions (pending; ask one at a time)
@@ -174,9 +176,18 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
 - Tests in `test.js`: a temp folder holding a file and a symlinked folder
   pointing at it → `true` for the path through the link and for the real
   path; another file → `false`; empty or missing `argv1` → `false`; a
-  missing file → `false`.
+  missing file → `false`. And the guard itself, through Node: a child
+  process runs `node <temp>/link/server.js`, where `link` is a symlink to
+  the repository folder, with its working directory a fresh temp folder
+  (no `.env`), an environment holding only `PATH`, `NODE_ENV=production`
+  and a temp `RPG_DB_PATH`, and no `ACCESS_SECRET`: it must exit non-zero
+  with "ACCESS_SECRET is required in production" on stderr (proving
+  `startServer` ran; the check fails before any port is opened). The old
+  guard exits 0 silently.
 - Bite proof: restore the old `path.resolve(...) === fileURLToPath(...)`
-  comparison inside `isEntryPoint` → the symlink case fails; restore.
+  comparison inside `isEntryPoint` → the symlink case and the child-process
+  case fail; keep `isEntryPoint` but wire the old comparison back into the
+  guard → the child-process case fails; restore.
 - Verify: `node test.js`; `git diff --check`.
 
 ### A1 — `GET /healthz`
@@ -239,7 +250,8 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   refused); `TRUST_PROXY` set to the proxy's address only when its source
   address is stable; `/healthz` (callers allow at least 5 s; it answers
   within about 2 s); what `data/` holds and that it may be a symlink to a
-  persistent directory; backup: the database the service actually uses (the
+  persistent directory, in which case the backup must take the link's
+  target (a tool may store only the link); backup: the database the service actually uses (the
   service environment's `RPG_DB_PATH` when set, else `data/rpg_engine.db`)
   together with `data/audio` and `data/images`, taken as one unit in one
   stop. A copy of the stopped data folder (or a snapshot of it) is enough
@@ -248,7 +260,9 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   <file>"`). Check a restore offline, before anything starts on it (a
   start would create a missing database and run migrations, and a running
   copy listens on every address and holds the restored provider settings):
-  restore into a new folder; confirm the backup tool's own content
+  restore into a new folder; require the database and every media path to
+  resolve (after following links) inside that folder, so nothing is read
+  from the live data; confirm the backup tool's own content
   verification passed (or compare file checksums with a list made at backup
   time); open the restored database read-only and require
   `PRAGMA integrity_check` to say `ok` and the `campaigns`, `turns` and
@@ -271,8 +285,12 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   beyond loopback (`OLLAMA_HOST`).
 - "Docker Installation": the image cannot use the `claude-code` provider;
   and, until the separate Docker plan lands, a warning: build only from a
-  clean clone (the image copies the whole folder, `.env` and `data/`
-  included), and `/admin`'s API needs `ADMIN_SECRET` in that `.env`.
+  clean clone with no `.env` or `data/` in it (the image copies the whole
+  folder); give settings and secrets, `ADMIN_SECRET` included, to the
+  container at run time from outside that folder (a Compose override's
+  `environment:` or `env_file:` kept elsewhere); and set `RPG_DB_PATH` only
+  in the process environment, since `.env` is read after `db.js` has chosen
+  its path.
 - Verify: `git diff --check`.
 
 ### Docker, recorded for a separate plan (formerly A3)
@@ -281,9 +299,12 @@ Not needed to host the app natively, and withdrawn from this plan after four
 review passes kept widening it. The defects stand as found (Facts, Docker):
 the build copies the whole working folder, so a configured checkout's
 `.env`, local databases and other untracked files enter the image and its
-layers; settings reach the container only through that copied `.env`;
-Compose does not pass `ADMIN_SECRET`; and a `RPG_DB_PATH` in `.env` can move
-the database out of the `rpg-data` volume. The approach reviewed so far, for
+layers; settings reach the container only through that copied `.env`
+(read by `dotenv` after `db.js` has already chosen its database, so a
+`RPG_DB_PATH` there has no effect); Compose does not pass `ADMIN_SECRET`;
+and once `.env` is passed as process environment (`env_file`), a
+`RPG_DB_PATH` in it would move the database out of the `rpg-data` volume
+unless Compose pins it. The approach reviewed so far, for
 that plan to start from: build only from a fresh `git archive` of a commit
 in a temporary context holding just the Dockerfile and that archive, which
 the Dockerfile consumes explicitly; pass `.env` at runtime with `env_file`;
@@ -298,13 +319,16 @@ override with its own image tag, container name, loopback port and volume.
 - `ACCESS_MODE` environment value: unset or `secrets` = today's behaviour;
   `open` = in production, `startServer` does not require `ACCESS_SECRET` and
   `authenticateAdmin` admits requests without `ADMIN_SECRET`; any other value,
-  or `open` together with either secret set, makes `startServer` throw. The
-  startup banner states the open mode.
-- Tests: production + `open` starts and `/api/campaigns` and
-  `/api/admin/settings` answer without credentials; production + unset still
-  throws without `ACCESS_SECRET`; `open` with `ACCESS_SECRET` set throws; an
-  unknown value throws; seat tokens still authenticate as seats in `open`.
-  Bite proof for each guard.
+  or `open` together with either secret set, makes `startServer` throw
+  before listening. The startup banner states the open mode.
+  `startServer(port, host)` gains an optional `host` (unset: every address,
+  as today) so tests can listen on loopback only.
+- Tests, all on `startServer(0, '127.0.0.1')` with a temp database:
+  production + `open` starts and `/api/campaigns` and `/api/admin/settings`
+  answer without credentials; production + unset still throws without
+  `ACCESS_SECRET`; `open` with `ACCESS_SECRET` alone set throws; `open` with
+  `ADMIN_SECRET` alone set throws; an unknown value throws; seat tokens
+  still authenticate as seats in `open`. Bite proof for each guard.
 - `docker-compose.yml` is not changed: it keeps requiring `ACCESS_SECRET`.
 - Verify: `node test.js`; README (A2) updated in the same slice.
 
@@ -418,3 +442,19 @@ approval of the plan is what approves them.
   smoke test collides with a running deployment) — the first two admitted
   and repaired; the last two admitted and moved, with the Docker work, to
   the separate plan.
+- Sixth pass, openreview codex (`gpt-6.2-astra` @ xhigh, as above) over
+  `24f32fb244fbe65b6a8f2dc7e9b4d0687dccfcb5..5fef1005e00e91078a51a6f6b1956d8ec34175ed`:
+  acceptable_with_changes; 2026-12-12 01:06:27–01:10:05 UTC; resolved model
+  not reported; capability proof succeeded; every command a read. Material
+  changes, all adopted: (1) back up a symlinked data folder's target, and
+  require restored paths to resolve inside the restore — A2; (2) Docker
+  advice with run-time-only secrets, and the correct account of how
+  `RPG_DB_PATH` reaches `db.js` — A2's warning and the Docker record;
+  (3) native hosting stated as the host plan's recommended assumption, with
+  Docker reopening packaging and provider setup — Non-goals; (4) the entry
+  guard tested through Node with a symlinked script, and open mode tested on
+  loopback with each conflicting secret — A0 and A4. Findings: five (HIGH:
+  a drill could read the live data through a link; HIGH: the Docker advice
+  put the admin secret into an image layer; MEDIUM: a pending host choice
+  treated as settled; MEDIUM: helper-only entry-point tests; MEDIUM: an
+  open-mode test listening on every address) — admitted and repaired.
