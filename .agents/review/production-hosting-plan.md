@@ -2,10 +2,20 @@
 
 **Status (2026-12-12).** Drafted on the owner's request to run this app as a
 supervised, always-on service on one of the owner's own servers and list it in
-the owner's home portal. Planning only: no code in this plan is approved. The
-owner ruled H1–H6 on 2026-12-12 (below, with their wording); the owner's
-go is pending. Reviewed in eleven Codex passes without
-consensus (the last revision unreviewed); the record and its provenance are at the end.
+the owner's home portal. The owner ruled H1–H6 on 2026-12-12 (below, with
+their wording) and then said "go" the same day (relayed by the orchestrating
+session) to this scope: slices A0, A1, A2 and A5 built here and pushed to the
+owner's private Gitea copy that the deployment installs from (never to the
+public mirror); the host's scripts written with tests in the host repository
+and reviewed as code; and the install, by an agent without root. Not
+approved: the up-to-ten live Codex turns of A5's evidence gates C1 and C2
+(the 2026-09-08 decision requires the owner's approval of any agent-run live
+model call), so A5 is blocked: its gates must be recorded before its code,
+and no A5 code is written until the owner approves those turns. Work runs in
+two phases: phase 1 builds A0, A1 and A2 (committed here, not pushed), then
+the orchestrating session dispatches code review; phase 2 pushes to the Gitea
+copy and deploys. Reviewed in eleven Codex passes without consensus (the last
+revision unreviewed); the record and its provenance are at the end.
 
 **Where the host side lives.** Choosing the server, its account, service unit,
 data location, backups, upgrade scripts, root steps and the portal entry is

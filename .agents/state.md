@@ -6,18 +6,22 @@ to `docs/history/state-archive.md`.
 
 ## Now
 
-- **PRODUCTION HOSTING IS PLANNED, NOT APPROVED (2026-12-11).** The owner asked to run the app
-  as an always-on service on one of the owner's own servers and list it in the owner's portal.
-  `.agents/review/production-hosting-plan.md` owns the app-side scope (entry-point guard, health
-  endpoint, hosting docs, a Codex subscription provider) and its decisions: H1–H6 ruled
-  2026-12-12 (both secrets stay on the server; Codex is phase 1; no agent live check; the open
-  items do not block hosting; Codex gives plain replies, in its read-only sandbox where
-  plausible; the one other test player's turns may use the owner's subscriptions), the owner's
-  go pending; reviewed in eleven Codex passes without consensus; the 2026-12-12 decision records the key-rights auth workstream as next. The
-  host side lives in the owner's private host-configuration repository, never here (public
-  mirror). No code is approved; hosting does not make the game shipped or validated. Open
-  item, not hosting work: the Docker image can carry a configured checkout's `.env` and local
-  data (that plan's "Docker, recorded for a separate plan").
+- **PRODUCTION HOSTING IS APPROVED; PHASE 1 (BUILD) IN PROGRESS (go 2026-12-12).** The owner
+  asked to run the app as an always-on service on one of the owner's own servers and list it in
+  the owner's portal. `.agents/review/production-hosting-plan.md` owns the app-side scope
+  (entry-point guard, health endpoint, hosting docs, a Codex subscription provider), its
+  decisions H1–H6 (ruled 2026-12-12: both secrets stay on the server; Codex is phase 1; no agent
+  live check; the open items do not block hosting; Codex gives plain replies, in its read-only
+  sandbox where plausible; the one other test player's turns may use the owner's
+  subscriptions) and the owner's go of 2026-12-12 with its scope (its Status). Phase 1 builds
+  A0, A1 and A2 here, committed and not pushed; code review follows; phase 2 pushes to the
+  owner's private Gitea copy (never the public mirror) and deploys. A5 (Codex) is blocked: the
+  live Codex turns its evidence gates C1 and C2 need were not approved (2026-09-08 decision), so
+  no A5 code until they are. The 2026-12-12 decision records the key-rights auth workstream as
+  next. The host side lives in the owner's private host-configuration repository, never here
+  (public mirror). Hosting does not make the game shipped or validated. Open item, not hosting
+  work: the Docker image can carry a configured checkout's `.env` and local data (that plan's
+  "Docker, recorded for a separate plan").
 - **Root npm advisories cleared (2026-10-23, owner sweep go).** `npm audit fix`
   (no `--force`, no package.json change) moved express 4.22.3, body-parser
   1.20.9, proxy-addr 2.0.8, qs 6.16.1, tar 7.5.22 and undici 6.29.1 within
