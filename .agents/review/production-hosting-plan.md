@@ -237,7 +237,11 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   fresh probe and answers 200, so no probe is left pending; (5) a probe that resolves after 30 ms
   with `healthTimeoutMs` 200 → 200; (6) `HEALTH_PROBE_SQL` run through a
   separate `sqlite3.Database` on temp files: an empty file rejects (no such
-  table), a file with an empty `campaigns` table resolves. Each test
+  table), a file with an empty `campaigns` table resolves; (7) the default
+  probe through the route, in child processes (the database module is a
+  singleton): `RPG_DB_PATH` at an SQLite file with no tables, `server.js`
+  imported without `initDb()`, `app.listen(0, '127.0.0.1')`, `GET /healthz`
+  answers 503; with an initialized database it answers 200. Each test
   restores `app.locals` and ends with no probe pending.
 - Bite proof: remove the route → (1) fails; make the handler answer 200
   regardless of the probe → (3) and (4) fail; start a new probe per request
@@ -272,8 +276,9 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   from the live data; confirm the backup tool's own content
   verification passed, and compare the restored media with an inventory
   made at backup time from the stopped source or its snapshot (relative
-  paths and checksums of everything under `audio/` and `images/`; an empty
-  inventory must match an empty restore), because a narration folder left
+  paths and checksums of the database with its `-wal` file, and of
+  everything under `audio/` and `images/`; an empty media inventory must
+  match an empty restore), because a narration folder left
   out of the backup altogether leaves no manifest to notice it by; open the restored database read-only and require
   `PRAGMA integrity_check` to say `ok` and the `campaigns`, `turns` and
   `server_settings` tables to exist and read; compare campaign and turn
@@ -297,8 +302,11 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   starting an empty game (an initialized game with no campaigns stays
   valid); a generic systemd unit example whose `WorkingDirectory` is the
   app folder, whose command is `node server.js`, which pins `RPG_DB_PATH`
-  in `Environment=`, refuses to start without that database
-  (`ExecStartPre=/usr/bin/test -s <path>`), refuses to start unless the
+  in `Environment=`, refuses to start without that database and its game
+  schema, before the app's own start-up migrations can create one
+  (`ExecStartPre=/usr/bin/test -s <path>`, then a read of the `campaigns`
+  table, for example `ExecStartPre=/usr/bin/sqlite3 <path> "SELECT 1 FROM
+  campaigns LIMIT 1;"` or the same query through `node:sqlite`), refuses to start unless the
   app's `data` resolves to the persistent data folder when it is a link
   (narration and images are written under `data/` whatever `RPG_DB_PATH`
   says), and, when the data lives on another mount, declares
@@ -352,7 +360,9 @@ override with its own image tag, container name, loopback port and volume.
   answer without credentials; production + unset still throws without
   `ACCESS_SECRET`; `open` with `ACCESS_SECRET` alone set throws; `open` with
   `ADMIN_SECRET` alone set throws; an unknown value throws; seat tokens
-  still authenticate as seats in `open`. Bite proof for each guard.
+  still authenticate as seats in `open`; and ordinary production, unchanged:
+  `ACCESS_SECRET` set, `ADMIN_SECRET` absent, `ACCESS_MODE` unset —
+  `/api/admin/settings` still answers 403. Bite proof for each guard.
 - `docker-compose.yml` is not changed: it keeps requiring `ACCESS_SECRET`.
 - Verify: `node test.js`; README (A2) updated in the same slice.
 
@@ -512,3 +522,17 @@ approval of the plan is what approves them.
   can go missing unnoticed; MEDIUM: test 4b leaves the shared probe stuck;
   MEDIUM: the suite needs the app root as its working directory; MEDIUM: the
   Docker warning misstated the admin API) — admitted and repaired.
+- Ninth pass, openreview codex (`gpt-6.2-astra` @ xhigh, as above) over
+  `24f32fb244fbe65b6a8f2dc7e9b4d0687dccfcb5..ec8321920c0d4857de40096f537482ea8df20632`:
+  acceptable_with_changes; 2026-12-12 01:56:41–01:59:26 UTC; resolved model
+  not reported; capability proof succeeded; every command a read. Material
+  changes, all adopted: (1) check the game schema before the app's start-up
+  migrations — A2's unit example reads `campaigns` before the start;
+  (2) the backup-time inventory covers the database and its WAL — A2;
+  (3) the default probe exercised through the route on a missing and an
+  initialized schema — A1 test 7; (4) ordinary production still denies the
+  admin API without `ADMIN_SECRET` — A4's tests. Findings: four (HIGH: a
+  non-empty SQLite file passes a size check; HIGH: a restore can lack
+  committed changes; MEDIUM: route tests never run the default probe;
+  HIGH: open-mode tests miss the existing admin denial) — admitted and
+  repaired.
