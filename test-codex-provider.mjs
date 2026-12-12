@@ -166,6 +166,14 @@ function fakeCli(overrides = {}) {
     const checkBase = argValue(args, 'model_providers.aetheria_tool_check.base_url');
     if (checkBase) {
       state.checks.push(call);
+      if (state.probeDelayMs) {
+        // A probe that takes probeDelayMs, killed (as the real runner would)
+        // when its remaining deadline is shorter.
+        if (spec.timeoutMs < state.probeDelayMs) {
+          throw Object.assign(new Error('Codex request timed out.'), { code: 'TIMEOUT', transient: true });
+        }
+        await new Promise(resolve => setTimeout(resolve, state.probeDelayMs));
+      }
       if (state.checkPosts) {
         // hst-10 (recorded): OpenAI authentication sends a bearer token, and a
         // ChatGPT sign-in also chatgpt-account-id.
@@ -1427,6 +1435,20 @@ async function testPreflight(m) {
     await m.callCodex({ ...options, prompt: 'x', runner: turn.runner });
     assert.strictEqual(argValue(cli.checks[0].args, 'skills.config'), argValue(turn.generations[0].args, 'skills.config'),
       'The host check runs the skill configuration a turn runs');
+
+    // hst-19: each model gets the deadline a game turn would get, in a session
+    // of its own, not what earlier models left of one shared deadline.
+    m.resetCodexToolChecks();
+    const slow = fakeCli({ probeDelayMs: 600 });
+    const slowReport = await m.codexPreflight({ ...options, env: { ...env, CODEX_TIMEOUT_MS: '1000' },
+      models: ['default', 'fake-astra', 'fake-sol'], runner: slow.runner });
+    assert.deepStrictEqual(slowReport.toolChecks.map(check => [check.requestedModel, check.passed]),
+      [['default', true], ['fake-astra', true], ['fake-sol', true]],
+      'Three slow probes each pass within a turn-length deadline');
+    assert.strictEqual(slowReport.ok, true);
+    assert.ok(slow.checks.every(call => call.timeoutMs > 800), 'Every probe starts with (nearly) a whole turn deadline');
+    assert.strictEqual(slow.calls.filter(call => call.args[0] === 'login').length, 3,
+      'Each model reads the sign-in afresh, as a turn does');
 
     m.resetCodexToolChecks();
     fs.writeFileSync(path.join(codexHome, '.env'), 'X=1\n');

@@ -1154,10 +1154,13 @@ export async function callCodex({
 }
 
 /**
- * hst-13: the host check (the plan's phase-2 step). The same session a game
- * turn opens, then the tool check for each model, never a generation. `ok` is
- * true only when every guard passed and every model's check passed; a refusal
- * is reported as the error a turn would get.
+ * hst-13: the host check (the plan's phase-2 step). For each model, the
+ * session a game turn opens, then that model's tool check, never a generation.
+ * hst-19: a fresh session per model, as each game turn opens its own, so each
+ * model gets a turn's whole deadline and its own sign-in and policy checks
+ * instead of what an earlier model left of one shared deadline. `ok` is true
+ * only when every guard passed and every model's check passed; a refusal is
+ * reported as the error a turn would get.
  */
 export async function codexPreflight({
   models = ['default'],
@@ -1167,33 +1170,37 @@ export async function codexPreflight({
   systemConfigFiles = SYSTEM_CONFIG_FILES,
   adminSkillsRoot = ADMIN_SKILLS_ROOT
 } = {}) {
-  let session;
-  try {
-    session = await openCodexSession({ env, runner, logger, systemConfigFiles, adminSkillsRoot });
-  } catch (error) {
-    return { ok: false, error: error?.code || 'PREFLIGHT_FAILED', message: error?.message || '', toolChecks: [] };
-  }
-  try {
-    const toolChecks = [];
-    for (const model of models) {
+  const toolChecks = [];
+  let report = null;
+  for (const model of models) {
+    let session;
+    try {
+      session = await openCodexSession({ env, runner, logger, systemConfigFiles, adminSkillsRoot });
+    } catch (error) {
+      return { ok: false, error: error?.code || 'PREFLIGHT_FAILED', message: error?.message || '', toolChecks };
+    }
+    try {
       try {
         const check = await session.check(model);
         toolChecks.push({ requestedModel: selectedModel(model) || 'default', model: check.model, passed: check.passed, tools: check.tools });
       } catch (error) {
         toolChecks.push({ requestedModel: selectedModel(model) || 'default', passed: false, error: error?.code || 'TOOL_CHECK_FAILED' });
       }
+      report = {
+        version: session.version,
+        signedIn: true,
+        skillsNotKeptOut: session.skills.omitted,
+        accountFiles: await inspectCodexAccountFiles(session.childEnv, adminSkillsRoot)
+      };
+    } finally {
+      await session.close();
     }
-    return {
-      ok: toolChecks.length > 0 && toolChecks.every(check => check.passed),
-      version: session.version,
-      signedIn: true,
-      skillsNotKeptOut: session.skills.omitted,
-      accountFiles: await inspectCodexAccountFiles(session.childEnv, adminSkillsRoot),
-      toolChecks
-    };
-  } finally {
-    await session.close();
   }
+  return {
+    ok: toolChecks.length > 0 && toolChecks.every(check => check.passed),
+    ...(report ?? {}),
+    toolChecks
+  };
 }
 
 /** Safe, generation-free install/sign-in status for the admin status row. */
