@@ -829,6 +829,63 @@ replaced); Codex checks beside Claude Code's in `test.js`; README.
   - The test fake reproduces C2's recorded tool rules, so removing any switch
     or the rewrite fails the check in tests too.
 
+### Phase 2 step: the Codex check on the host's CLI (from Fable's review of A5)
+
+C1 and C2 were recorded on codex-cli 0.174.0, while the host's CLI is
+reported as 0.165.0. Before the deployment is offered to players, an agent
+on the host runs the provider's own integration check there: the CLI version,
+`codex login status` with the provider's switches, and the H5 tool check
+for each model the Council roles use. The command runs from the
+installed app folder, as the service's account and with the service's
+`HOME`, `PATH` and `CODEX_HOME` (`CODEX_PATH` too if set). It needs no model
+turn: the tool check talks to a loopback endpoint.
+
+```bash
+node --input-type=module -e '
+const m = await import("./codex-provider.js");
+const os = await import("node:os"), path = await import("node:path"), fs = await import("node:fs/promises");
+const executable = m.resolveCodexExecutable(), childEnv = m.codexChildEnv();
+const tmp = () => fs.mkdtemp(path.join(os.tmpdir(), "aetheria-codex-check-"));
+const cwd = await tmp();
+const run = (args, stdin = "", wd = cwd) => m.runCodexProcess({ executable, args, stdin, env: childEnv, cwd: wd, timeoutMs: 120000 });
+const v = await run(["--version"]);
+const version = m.parseCodexVersion(v.stdout, v.exitCode);
+console.log("version:", version || "unreadable");
+console.log("sign-in:", JSON.stringify(m.parseCodexLoginStatus(await run(["login", "status", ...m.CODEX_CONFIG_SWITCHES]))));
+for (const model of process.argv.slice(1)) {
+  try {
+    const c = await m.ensureCodexToolCheck({ executable, childEnv, version, model, run, makeWorkspace: tmp });
+    console.log("tool check", model, "->", c.model, c.passed ? "passed" : "FAILED: " + c.tools.join(", "));
+  } catch (e) { console.log("tool check", model, "-> error", e.code || e.message); }
+}
+await fs.rm(cwd, { recursive: true, force: true });
+' default <each model id the roles use>
+```
+
+Here (0.174.0, the owner's sign-in) it printed `version: 0.174.0`,
+`sign-in: {"signedIn":true,"authMethod":"chatgpt"}`, and `passed` for
+`default` (as `gpt-6.2-sol`) and `gpt-6.2-astra`.
+
+What the results mean:
+
+- **All passed:** the provider is usable there. Record the version and the
+  results in the host repository.
+- **The sign-in reads `unknown`:** that CLI refused one of the provider's
+  switches. The command behind it, `codex login status`, shows the CLI's own
+  message, and turns would fail with "Codex rejected the provider's
+  configuration". The same holds when a check errors with
+  `TOOL_CHECK_INCONCLUSIVE`, which happens when `codex exec` refuses a switch
+  or a `-c` key under `--strict-config`.
+- **A check `FAILED` with named tools:** that version offers a tool this
+  configuration does not remove.
+
+In either of the last two cases the provider stays closed for that version
+(it fails closed by design), and the game can run its roles on other
+providers. There are two ways forward, and the choice is the owner's: move
+the host to a CLI version where the check passes (host work), or amend A5's
+switch set from new C2 evidence recorded for that version. Never drop the
+check.
+
 ## Review
 
 Dispatched on the orchestrating session's instruction for this work, which
@@ -1073,3 +1130,60 @@ fixed in its own commit with a record in `.agents/review/findings/`:
   the README says to run it from the app folder as the service's account
   (`sudo -u aetheria env RPG_DB_PATH=… node …`), and why. The `sudo` form was
   not run (no `sudo` for this agent).
+
+### Code review of A5, 2026-12-12
+
+Fable (`claude-fable-5-2`; effort not stated) ran `codereview`'s generation
+half, read-only, over `9b11bf8..e8a8ad0`, reviewing SHA
+`e8a8ad068351d01bc726c73c35b34ca23c88ccf3`. The orchestrating session
+dispatched it, under the same owner naming. The reviewer ran `node test.js`
+in an export of the pinned tree, and it passed. (`proveJourneyImportGuard`
+failed with `SQLITE_NOTADB` while the export sat under `/tmp`; the reviewer
+put that down to the export's location.)
+
+Verdict: acceptable with changes. Fable found no path by which a tool,
+command, file or network capability reaches the model, and no credential
+leak. It closed hst-1 as far as Linux can show, and closed hst-2 and hst-3.
+
+Its checked-and-sound list: the H5 gate, the child environment, errors and
+the admin row, reply extraction, the classification against the 2026-07-03
+decision, and the process group.
+
+It also recommended running the module's real-CLI check on the host's
+0.165.0: see "Phase 2 step: the Codex check on the host's CLI" above.
+
+Two findings, triaged by the implementing agent. Each was admitted only
+after its failure was shown, and each is fixed in its own commit:
+
+- **hst-4 (MEDIUM; Fable's G1), admitted.** The account's Codex
+  instructions and installed skills reach every game turn, and the provider
+  neither prevents nor detects it. The target runs as the owner's account
+  with its own `~/.codex`. C1's record showed `$CODEX_HOME/AGENTS.md` in the
+  request. Stub runs with scratch homes and synthetic marker files (no turn
+  spent) added the rest, each marker counted in the request body:
+  - `AGENTS.override.md` reaches the model, in place of `AGENTS.md` when both
+    exist.
+  - An installed skill's name and description (not its body) reach it, from
+    `$CODEX_HOME/skills/<name>/SKILL.md` and from
+    `$HOME/.agents/skills/<name>/SKILL.md`.
+  - The CLI's bundled skills (installed by the CLI itself under
+    `$CODEX_HOME/skills/.system`) are listed in every case, and the skills
+    list names the folders' paths.
+  - The binary also names `/etc/codex/config.toml`, a system configuration
+    layer. That file is absent on this workstation and was not tested; any
+    tool it adds would still fail the H5 check.
+
+  The fix is limited by the orchestrating session's instruction: detect the
+  files, show them in `/admin` and in the server log (never their contents),
+  and recommend a dedicated Codex home in the README. Turns are not refused
+  because of them: refusing would limit the provider, which the owner has
+  not ruled on. Whether the host's service gets its own Codex home is a host
+  question, taken to the owner.
+- **hst-5 (LOW; Fable's G2), admitted, fixed.** A CLI that rejects one of
+  the switches was reported as "not signed in". Reproduced on 0.174.0 (empty
+  scratch `CODEX_HOME`, no model): `codex login status --disable
+  no_such_feature_g2` gave "Error: Unknown feature flag: …" with exit 1, and
+  the provider raised `SUBSCRIPTION_AUTH_REQUIRED`. Now any unrecognised
+  answer raises `CONFIG_REJECTED` ("Codex rejected the provider's
+  configuration."), with the same text in `/admin`. Both new tests were shown
+  to fail without the fix.

@@ -12,7 +12,8 @@ import {
   removeModelEntry,
   validateRegistryState,
   buildRegistryPayload,
-  catalogRequestFor
+  catalogRequestFor,
+  codexStatusText
 } from './model-registry.js';
 
 let adminToken = sessionStorage.getItem('aetheria_admin_token') || '';
@@ -97,20 +98,8 @@ function catalogStateText(provider) {
     return { message: `Logged in · ${plan}${version}`, className: 'catalog-state ok' };
   }
   if (provider === 'codex' && catalog.status) {
-    const status = catalog.status;
-    if (!status.installed) return { message: 'Codex is not installed.', className: 'catalog-state error' };
-    const version = status.version ? ` · v${status.version}` : '';
-    if (!status.signedIn) {
-      const refused = status.authMethod === 'api-key' ? ' (an API-key sign-in is refused)' : '';
-      return { message: `Installed${version}; ChatGPT sign-in required${refused}.`, className: 'catalog-state error' };
-    }
-    const checks = Array.isArray(status.toolChecks) ? status.toolChecks : [];
-    const passed = checks.filter(check => check.passed).map(check => check.model);
-    const failed = checks.filter(check => !check.passed).map(check => check.model || check.requestedModel);
-    const tool = failed.length > 0
-      ? ` · tool check failed: ${failed.join(', ')}`
-      : passed.length > 0 ? ` · tool check passed: ${passed.join(', ')}` : ' · tool check runs before the first turn';
-    return { message: `Signed in with ChatGPT${version}${tool}`, className: `catalog-state ${failed.length > 0 ? 'error' : 'ok'}` };
+    const text = codexStatusText(catalog.status);
+    return { message: text.message, className: `catalog-state ${text.ok ? 'ok' : 'error'}` };
   }
   if (catalog.loaded) {
     return { message: `${catalog.models.length} model${catalog.models.length === 1 ? '' : 's'} loaded.`, className: 'catalog-state ok' };

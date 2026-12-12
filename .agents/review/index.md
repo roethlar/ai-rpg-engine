@@ -3,6 +3,17 @@
 Current workflow: see the 2026-07-26 cross-harness review decision in `.agents/decisions.md`.
 Per-finding detail: see `.agents/review/findings/<id>.md`.
 
+## Codereview — production hosting A5, the Codex provider (2026-12-12)
+
+Fable's generation pass over `9b11bf8..e8a8ad0`: acceptable with changes; it also closed hst-1–hst-3
+(hst-1 as far as Linux can show). Provenance and dispositions are in
+`.agents/review/production-hosting-plan.md`, Review.
+
+| ID | Severity | Impact (one line) | Status | Branch | Reviewer |
+|---|---|---|---|---|---|
+| hst-4 | MEDIUM | The account's Codex instructions and installed skills reach every game turn, undetected | `[ ]` admitted | `master` | claude/claude-fable-5-2/effort not stated |
+| hst-5 | LOW | A CLI that rejects one of the provider's switches is reported as "not signed in" | `[~]` fixed; not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
+
 ## Codereview — production hosting phase 1, A0–A2 (2026-12-12)
 
 The owner named Fable, then Codex, as this work's reviewers. Fable's generation pass over
@@ -11,9 +22,9 @@ The owner named Fable, then Codex, as this work's reviewers. Fable's generation 
 
 | ID | Severity | Impact (one line) | Status | Branch | Reviewer |
 |---|---|---|---|---|---|
-| hst-1 | MEDIUM | `node test.js` fails on an unprivileged Windows account (directory symlinks need a privilege) | `[~]` fixed; not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
-| hst-2 | LOW | The README's example unit can start in open mode and report healthy | `[~]` fixed; not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
-| hst-3 | LOW | The first-time database command can leave root-owned files the service cannot write | `[~]` fixed; not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
+| hst-1 | MEDIUM | `node test.js` fails on an unprivileged Windows account (directory symlinks need a privilege) | `[x]` verified by Fable's A5 pass, as far as Linux can show | `master` | claude/claude-fable-5-2/effort not stated |
+| hst-2 | LOW | The README's example unit can start in open mode and report healthy | `[x]` verified by Fable's A5 pass | `master` | claude/claude-fable-5-2/effort not stated |
+| hst-3 | LOW | The first-time database command can leave root-owned files the service cannot write | `[x]` verified by Fable's A5 pass | `master` | claude/claude-fable-5-2/effort not stated |
 
 ## Openreview — production hosting plan (2026-12-11)
 

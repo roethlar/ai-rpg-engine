@@ -684,6 +684,11 @@ async function requireVersion(run) {
 
 async function requireChatGptSignIn(run) {
   const status = parseCodexLoginStatus(await run(['login', 'status', ...CODEX_CONFIG_SWITCHES]));
+  if (status.authMethod === 'unknown') {
+    // None of the recorded answers: the CLI refused the run's configuration
+    // (for example "Error: Unknown feature flag: ..."), not the sign-in.
+    throw providerError("Codex rejected the provider's configuration.", { code: 'CONFIG_REJECTED' });
+  }
   if (!status.signedIn) {
     throw providerError('Codex is not signed in through a ChatGPT subscription.', {
       code: 'SUBSCRIPTION_AUTH_REQUIRED'

@@ -3,7 +3,7 @@
 **Severity**: LOW — an operator's settings-file mistake, not a code defect, but it opens the game
 and the admin API to the network while deploy checks see a healthy release, contrary to H1.
 
-**Status**: Fixed (not re-reviewed)
+**Status**: Verified (verified by Fable's review of A5, over `9b11bf8..e8a8ad0`; not run under systemd)
 
 **Branch**: `master` (one finding per commit)
 

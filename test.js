@@ -1478,6 +1478,19 @@ async function testAdminModelRegistryUiState() {
     { keySource: 'provider', apiKey: '', apiKeySet: false },
     'Codex rows cannot retain custom-key state'
   );
+  const { codexStatusText } = await import('./admin/model-registry.js');
+  assert.deepStrictEqual(codexStatusText({ installed: true, signedIn: false, authMethod: 'unknown', version: '0.174.0' }),
+    { message: "Installed · v0.174.0; Codex rejected the provider's configuration.", ok: false },
+    'An unrecognised sign-in answer reads as a rejected configuration, not a missing sign-in (hst-5)');
+  assert.deepStrictEqual(codexStatusText({ installed: true, signedIn: false, authMethod: 'none', version: '0.174.0' }),
+    { message: 'Installed · v0.174.0; ChatGPT sign-in required.', ok: false });
+  assert.deepStrictEqual(codexStatusText({ installed: true, signedIn: false, authMethod: 'api-key', version: '0.174.0' }),
+    { message: 'Installed · v0.174.0; ChatGPT sign-in required (an API-key sign-in is refused).', ok: false });
+  assert.deepStrictEqual(codexStatusText({
+    installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
+    toolChecks: [{ requestedModel: 'default', model: 'gpt-6.2-sol', passed: true }]
+  }), { message: 'Signed in with ChatGPT · v0.174.0 · tool check passed: gpt-6.2-sol', ok: true });
+  assert.deepStrictEqual(codexStatusText({ installed: false }), { message: 'Codex is not installed.', ok: false });
 
   state = updateModelEntry(state, 'model_new', { label: '' });
   assert.deepStrictEqual(validateRegistryState(state), {

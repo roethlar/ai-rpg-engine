@@ -470,8 +470,7 @@ async function testSignInAndFailures(m) {
     && !error.message.includes('sk-synth') && !error.message.includes('PRIVATE');
   for (const login of [
     { exitCode: 0, stdout: '', stderr: 'API key configured - sk-synth***00000\nAuthentication is checked when you send a request.\n' },
-    { exitCode: 1, stdout: '', stderr: 'Not logged in\n' },
-    { exitCode: 0, stdout: 'PRIVATE_UNEXPECTED_OUTPUT', stderr: '' }
+    { exitCode: 1, stdout: '', stderr: 'Not logged in\n' }
   ]) {
     m.resetCodexToolChecks();
     const cli = fakeCli({ login });
@@ -479,6 +478,28 @@ async function testSignInAndFailures(m) {
     assert.deepStrictEqual(cli.calls.map(call => call.args[0]), ['--version', 'login'],
       'A refused sign-in stops before the catalog, the check and any generation');
   }
+  // hst-5: an answer that is none of the recorded ones is the CLI refusing the
+  // run's configuration, not a missing sign-in. The first is 0.174.0's own
+  // output for a switch it does not know.
+  const rejectedConfig = error => error.code === 'CONFIG_REJECTED' && !error.transient
+    && error.message === "Codex rejected the provider's configuration."
+    && !error.message.includes('no_such_feature') && !error.message.includes('PRIVATE');
+  for (const login of [
+    { exitCode: 1, stdout: '', stderr: `${SIGNED_IN.split('\n')[0]}\nError: Unknown feature flag: no_such_feature_g2\n` },
+    { exitCode: 0, stdout: 'PRIVATE_UNEXPECTED_OUTPUT', stderr: '' },
+    { exitCode: 1, stdout: '', stderr: 'Logged in using ChatGPT\n' }
+  ]) {
+    m.resetCodexToolChecks();
+    const cli = fakeCli({ login });
+    await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: cli.runner }), rejectedConfig,
+      'An unrecognised sign-in answer is reported as a rejected configuration');
+    assert.deepStrictEqual(cli.calls.map(call => call.args[0]), ['--version', 'login']);
+  }
+  const rejectedStatus = await m.getCodexStatus({ env: SERVER_ENV, runner: fakeCli({
+    login: { exitCode: 1, stdout: '', stderr: 'Error: Unknown feature flag: no_such_feature_g2\n' }
+  }).runner });
+  assert.deepStrictEqual([rejectedStatus.installed, rejectedStatus.signedIn, rejectedStatus.authMethod],
+    [true, false, 'unknown'], 'The status row carries the unrecognised answer as unknown');
   const notInstalled = fakeCli({ version: 'garbled' });
   await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: notInstalled.runner }),
     error => error.code === 'EXECUTABLE_UNAVAILABLE');

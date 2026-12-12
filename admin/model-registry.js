@@ -256,3 +256,28 @@ export function catalogRequestFor(state, provider) {
     ollamaUrl: provider === 'ollama' ? clean(connection.ollamaUrl) : ''
   };
 }
+
+/**
+ * The Codex row's status line, from the safe status the catalog route returns.
+ * `authMethod: 'unknown'` means `codex login status` gave none of its recorded
+ * answers: the CLI rejected the provider's configuration (for example a
+ * switch this version does not know), which signing in again would not fix.
+ */
+export function codexStatusText(status) {
+  if (!status?.installed) return { message: 'Codex is not installed.', ok: false };
+  const version = status.version ? ` · v${status.version}` : '';
+  if (!status.signedIn) {
+    if (status.authMethod === 'unknown') {
+      return { message: `Installed${version}; Codex rejected the provider's configuration.`, ok: false };
+    }
+    const refused = status.authMethod === 'api-key' ? ' (an API-key sign-in is refused)' : '';
+    return { message: `Installed${version}; ChatGPT sign-in required${refused}.`, ok: false };
+  }
+  const checks = Array.isArray(status.toolChecks) ? status.toolChecks : [];
+  const passed = checks.filter(check => check.passed).map(check => check.model);
+  const failed = checks.filter(check => !check.passed).map(check => check.model || check.requestedModel);
+  const tool = failed.length > 0
+    ? ` · tool check failed: ${failed.join(', ')}`
+    : passed.length > 0 ? ` · tool check passed: ${passed.join(', ')}` : ' · tool check runs before the first turn';
+  return { message: `Signed in with ChatGPT${version}${tool}`, ok: failed.length === 0 };
+}

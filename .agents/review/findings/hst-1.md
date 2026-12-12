@@ -3,7 +3,7 @@
 **Severity**: MEDIUM — `node test.js`, the repository's verification entry point, fails for every
 change on a Windows account without the symbolic-link privilege, though the server code is sound.
 
-**Status**: Fixed (not re-reviewed)
+**Status**: Verified (verified by Fable's review of A5, over `9b11bf8..e8a8ad0`: closed as far as Linux can show)
 
 **Branch**: `master` (one finding per commit)
 

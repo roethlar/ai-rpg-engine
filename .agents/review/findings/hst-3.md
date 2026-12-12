@@ -3,7 +3,7 @@
 **Severity**: LOW — the service fails loudly rather than silently, but an install done from a root
 shell leaves it unable to start until the files are re-owned.
 
-**Status**: Fixed (not re-reviewed)
+**Status**: Verified (verified by Fable's review of A5, over `9b11bf8..e8a8ad0`; the `sudo` form not run)
 
 **Branch**: `master` (one finding per commit)
 
