@@ -20,6 +20,8 @@ two phases: phase 1 builds A0, A1, A2 and A5 (committed here, not pushed),
 then the orchestrating session dispatches code review; phase 2 pushes to the Gitea
 copy and deploys. Reviewed in eleven Codex passes without consensus (the last
 revision unreviewed); the record and its provenance are at the end.
+Later on 2026-12-12 the owner ruled H7: Codex is isolated as Claude Code is
+(below); the two-rules proposal of the Review section is not adopted.
 
 **Where the host side lives.** Choosing the server, its account, service unit,
 data location, backups, upgrade scripts, root steps and the portal entry is
@@ -105,6 +107,33 @@ owner's words in quotes):
   as a role's fallback, the one other test player's turns run on the
   owner's personal subscriptions. No code change. Whether the vendors'
   terms allow that was not established; the owner allowed it knowing so.
+- **H7 — How Codex game turns are isolated: ruled "codex should get the same
+  process".** Context as asked: Codex's second confirmation left findings
+  hst-15 to hst-21 and the residuals of hst-7 to hst-12 open, and the
+  orchestrating session asked whether to replace most of A5's defensive
+  machinery with two rules (the Codex child in a home of its own, with its own
+  login; Codex turns refused while the host holds any system Codex
+  configuration). The owner answered: **"what did we decide for Claude? codex
+  should get the same process."** The two rules are not adopted. Recorded
+  reading (the orchestrating session's):
+  - Codex runs as the service's account, which is the owner's own, on the
+    owner's own Codex install and sign-in (the account's `~/.codex`), with no
+    separate home and no separate login. This also answers hst-4's open
+    question: the service gets no Codex home of its own.
+  - It is isolated by the same means as the Claude Code provider
+    (`claude-code-provider.js`): the CLI's own switches (plain replies with no
+    tools, no user configuration, no MCP, no skills); API-key and endpoint
+    variables removed; a fresh temporary working folder; one turn, with no
+    session saved; and a check that it is signed in with a subscription.
+  - Parity with Claude Code is the bar, in both directions. Where a finding
+    asks for guarding beyond the Claude Code provider's (machine-wide or
+    managed Codex settings, enterprise cloud bundles, the owner's own Codex
+    files changing between the check and the turn), it is an accepted
+    residual, recorded in this plan and the README and not fixed. Where Codex
+    is less isolated than Claude Code, it is fixed in the smallest way.
+  - What is built and tested stays, and no new machinery is added. A check is
+    removed only if it is broken or makes the game refuse wrongly, and each
+    removal is listed with its reason.
 
 ## Facts (from the code at `24f32fb`)
 

@@ -20,6 +20,32 @@ Supersedes:
 <Optional prior decision, doc, or rule.>
 -->
 
+### 2026-12-12 - Codex game turns are isolated as Claude Code's are
+
+Status: Active
+
+Decision:
+The Codex provider (hosting plan A5) runs Codex as the service's account, which is the owner's
+own, on the owner's own Codex install and sign-in, with no separate Codex home or login. It is
+isolated by the same means as the Claude Code provider: the CLI's own switches, API-key and
+endpoint variables removed, a fresh temporary working folder, one turn with no session saved,
+and a subscription sign-in check. Parity with Claude Code is the bar in both directions: guarding
+beyond the Claude Code provider's (machine-wide or managed settings, enterprise cloud bundles,
+the owner's own files changing between check and turn) is an accepted residual, recorded and not
+built; where Codex is less isolated than Claude Code, the gap is fixed in the smallest way. Built
+and tested safeguards stay; one is removed only if broken or refusing wrongly.
+`.agents/review/production-hosting-plan.md` (H7) owns the details and the dispositions.
+
+Reason:
+Owner, 2026-12-12, asked whether to replace most of A5's defensive machinery with two rules (a
+Codex home of its own; refusal while the host holds system Codex configuration), relayed by the
+orchestrating session: **"what did we decide for Claude? codex should get the same process."**
+The reading above is the orchestrating session's.
+
+Supersedes:
+The two-rules proposal (never adopted) and the README's recommendation, from hst-4, of a
+dedicated Codex home for the service.
+
 ### 2026-12-12 - Codex game turns get plain replies; the one other test player may use the owner's subscriptions
 
 Status: Active (planning direction; no code approved)

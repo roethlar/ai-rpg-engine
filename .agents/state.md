@@ -60,15 +60,16 @@ to `docs/history/state-archive.md`.
   owner's question; active review loop: see that index. No further live turn was used (3 of
   10).
 
-  Open owner question, raised by the orchestrating session: whether to replace most of the
-  defensive machinery with two rules. The Codex child would run in a home of its own
-  (service-owned `HOME` and `CODEX_HOME`, its own login), and Codex turns would be refused while
-  `/etc/codex` holds any configuration. Separately, whether the host's service gets its own
-  Codex home (hst-4).
+  Owner ruling, 2026-12-12 (plan H7; the 2026-12-12 decision): asked about the two rules, the
+  owner answered "what did we decide for Claude? codex should get the same process." The two
+  rules are not adopted. Codex runs on the owner's own Codex install and sign-in (no separate
+  home or login), isolated by the same means as the Claude Code provider. Guarding beyond the
+  Claude Code provider's is an accepted residual; where Codex is less isolated, the gap is fixed
+  in the smallest way.
 
-  Next: on the owner's answer, the plan amendment the orchestrating session sends. Then phase
-  2, which includes running `codexPreflight` on the host's own CLI (0.165.0) before players use
-  it.
+  Next: the implementing agent applies H7 to the held findings, one commit each, then Fable and
+  Codex re-review. Then phase 2, which includes running `codexPreflight` on the host's own CLI
+  (0.165.0) before players use it.
   The 2026-12-12 decision records the key-rights auth workstream as
   next. The host side lives in the owner's private host-configuration repository, never here
   (public mirror). Hosting does not make the game shipped or validated. Open item, not hosting
