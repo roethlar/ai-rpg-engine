@@ -7321,7 +7321,9 @@ async function testEntryPointGuard() {
     fs.writeFileSync(realFile, '');
     fs.writeFileSync(otherFile, '');
     const linkDir = path.join(tmp, 'link');
-    fs.symlinkSync(realDir, linkDir, 'dir');
+    // 'junction': a Windows directory junction needs no symlink privilege
+    // (an unprivileged account gets EPERM for 'dir'); POSIX ignores the type.
+    fs.symlinkSync(realDir, linkDir, 'junction');
     const moduleUrl = pathToFileURL(realFile).href;
 
     assert.strictEqual(isEntryPoint(path.join(linkDir, 'server.js'), moduleUrl), true,
@@ -7341,7 +7343,7 @@ async function testEntryPointGuard() {
     // ACCESS_SECRET. Reaching startServer() fails its production check before
     // any port opens; the old guard exited 0 without starting.
     const repoLink = path.join(tmp, 'repo-link');
-    fs.symlinkSync(path.dirname(fileURLToPath(import.meta.url)), repoLink, 'dir');
+    fs.symlinkSync(path.dirname(fileURLToPath(import.meta.url)), repoLink, 'junction');
     const cwd = path.join(tmp, 'cwd');
     fs.mkdirSync(cwd);
     const child = spawnSync(process.execPath, [path.join(repoLink, 'server.js')], {

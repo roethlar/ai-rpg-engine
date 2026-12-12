@@ -1030,3 +1030,40 @@ approval of the plan is what approves them.
   hit) — admitted; repaired in A5 or raised as H6. This revision has not
   been reviewed again: no consensus was reached in eleven passes (see the
   report of 2026-12-12).
+
+### Code review of phase 1 (A0–A2), 2026-12-12
+
+Under the owner's "yes" naming Fable, then Codex, as this work's code
+reviewers (Status). Fable (`claude-fable-5-2`; effort not stated) ran
+`codereview`'s generation half, read-only, over `f19013c..9b11bf8`,
+reviewing SHA `9b11bf816515fb81dc2fc7435edb2bcb17a19762`. The orchestrating
+session dispatched it. The reviewer did not run the suite (`npm ci` needs
+the network) and drew its conclusions from reading the code. Verdict:
+acceptable with changes. It found no defect in A0's or A1's server code
+(its checked-and-sound list covers `isEntryPoint`, the health body and
+headers, the single-flight probe, the route's placement, `/REVISION` and
+the README's claims). Three findings, triaged by the implementing agent
+after A5. Each was admitted only after its failure was shown, and each is
+fixed in its own commit with a record in `.agents/review/findings/`:
+
+- **hst-1 (MEDIUM), admitted, fixed.** The entry-point test's directory
+  symlinks (`'dir'`) fail with EPERM on an unprivileged Windows account, so
+  `node test.js` fails there. Shown by emulating that account's rules on
+  Linux (EPERM for every link type but `'junction'`): the suite failed at
+  the first link. Fixed with `'junction'`, which POSIX ignores: the
+  emulated run passes, and A0's guard test still fails against the old
+  comparison. Not run on Windows.
+- **hst-2 (LOW), admitted.** The README's example unit pins and checks
+  `RPG_DB_PATH` but not production mode or the two secrets, so a unit
+  copied with a settings file lacking `NODE_ENV` starts open and reports
+  healthy, contrary to H1. Shown on loopback: with no `NODE_ENV` and no
+  secrets, `/healthz`, `/api/campaigns` and `/api/admin/settings` all
+  answered 200.
+- **hst-3 (LOW), admitted.** The first-time database command does not say
+  to run it as the service's account. Shown by giving a database made with
+  that command the permissions a root-made one has for the service account
+  (not writable): the unit's size check passed. The `sqlite3` read then
+  failed ("attempt to write a readonly database": the WAL database needs its
+  `-shm` file in that folder), and `initDb()` failed with `SQLITE_READONLY`.
+  The service cannot start and retries every ten seconds. That is the loud
+  failure Fable predicted, at the pre-check rather than at `initDb`.

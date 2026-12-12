@@ -3,6 +3,18 @@
 Current workflow: see the 2026-07-26 cross-harness review decision in `.agents/decisions.md`.
 Per-finding detail: see `.agents/review/findings/<id>.md`.
 
+## Codereview — production hosting phase 1, A0–A2 (2026-12-12)
+
+The owner named Fable, then Codex, as this work's reviewers. Fable's generation pass over
+`f19013c..9b11bf8`: acceptable with changes. Provenance and dispositions are in
+`.agents/review/production-hosting-plan.md`, Review.
+
+| ID | Severity | Impact (one line) | Status | Branch | Reviewer |
+|---|---|---|---|---|---|
+| hst-1 | MEDIUM | `node test.js` fails on an unprivileged Windows account (directory symlinks need a privilege) | `[~]` fixed; not re-reviewed | `master` | claude/claude-fable-5-2/effort not stated |
+| hst-2 | LOW | The README's example unit can start in open mode and report healthy | `[ ]` admitted | `master` | claude/claude-fable-5-2/effort not stated |
+| hst-3 | LOW | The first-time database command can leave root-owned files the service cannot write | `[ ]` admitted | `master` | claude/claude-fable-5-2/effort not stated |
+
 ## Openreview — production hosting plan (2026-12-11)
 
 Dispatched on the orchestrating session's instruction naming Codex as the owner's reviewer for
