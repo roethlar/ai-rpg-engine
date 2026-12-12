@@ -21,7 +21,8 @@ In scope: the app-side changes a supervised production deployment needs and
 the documentation an operator follows.
 
 - A0: the entry-point guard compares real paths, so the server also starts
-  when launched through a symlinked path.
+  when launched through a symlinked path. Independent: the host's unit runs
+  `node server.js` from the real app folder, so hosting does not wait for it.
 - A1: an unauthenticated health endpoint the deploy tooling and the portal
   can poll.
 - A2: README hosting guidance, and a correction of the stale Ollama section.
@@ -161,7 +162,8 @@ there is still no shipped or player-validated game.
 
 ## Slices
 
-One slice per commit, each with its records. Order: A0, A1, A2; A4 only
+One slice per commit, each with its records. Hosting needs A1 (and A4 if
+H1 = (b)); A0 and A2 may land in any order. Suggested order: A1, A0, A2; A4 only
 after H1 = (b). Verification entry point: `node test.js` (repo guidance);
 docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
 `public/theme-vars.js`, so the browser suite is not required.
@@ -228,14 +230,18 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   answers 503; four more requests while the read is still pending each
   answer 503 without the test expiring anything again, and the probe has
   been called once; then resolve the read, and the next request calls the
-  probe again and answers 200 (no wall-clock thresholds); (5) a probe that resolves after 30 ms
+  probe again and answers 200 (no wall-clock thresholds); (4b) the default
+  deadline left in place, `healthTimeoutMs` 50 and a read that never
+  settles: the request answers 503 (the test's own timeout is the only
+  bound); (5) a probe that resolves after 30 ms
   with `healthTimeoutMs` 200 → 200; (6) `HEALTH_PROBE_SQL` run through a
   separate `sqlite3.Database` on temp files: an empty file rejects (no such
   table), a file with an empty `campaigns` table resolves. Each test
   restores `app.locals` and ends with no probe pending.
 - Bite proof: remove the route → (1) fails; make the handler answer 200
   regardless of the probe → (3) and (4) fail; start a new probe per request
-  → (4) fails; set the SQL back to `SELECT 1` → (6) fails; restore.
+  → (4) fails; make the default deadline never settle → (4b) fails; set the
+  SQL back to `SELECT 1` → (6) fails; restore.
 - Verify: `node test.js`; `git diff --check`.
 
 ### A2 — README hosting guidance
@@ -275,22 +281,28 @@ docs-only slices: `git diff --check`. No slice touches `public/styles.css` or
   synthesize a new one when a voice provider is configured); upgrade
   (`npm ci`, `node test.js` in a directory without `.env`, `npm prune
   --omit=dev`, then restart; copy the data first because migrations run at
-  start and are not reversible); a generic systemd unit example whose
-  `WorkingDirectory` is the app folder and whose command is `node
-  server.js`.
+  start and are not reversible); first start versus later starts: the app
+  creates a missing database, so initialize it once, deliberately, at
+  install (`RPG_DB_PATH=<path> node --input-type=module -e 'const db = await
+  import("./db.js"); await db.initDb(); await db.closeDb();'` in the app
+  folder), and have every later start refuse to run without it, so a lost
+  database or an unmounted data folder stops the service instead of
+  starting an empty game (an initialized game with no campaigns stays
+  valid); a generic systemd unit example whose `WorkingDirectory` is the
+  app folder, whose command is `node server.js`, which pins `RPG_DB_PATH`
+  in `Environment=`, refuses to start without that database
+  (`ExecStartPre=/usr/bin/test -s <path>`) and, when the data lives on
+  another mount, declares `RequiresMountsFor=<data folder>`.
 - Rewrite "Using Local Models (Ollama Configuration)": the server, not the
   browser, calls Ollama (no CORS setting needed); configure providers in
   `/admin`; in production `OLLAMA_URL` is the endpoint and a LAN address is
   allowed only at that origin; an Ollama on another machine must listen
   beyond loopback (`OLLAMA_HOST`).
-- "Docker Installation": the image cannot use the `claude-code` provider;
-  and, until the separate Docker plan lands, a warning: build only from a
-  clean clone with no `.env` or `data/` in it (the image copies the whole
-  folder); give settings and secrets, `ADMIN_SECRET` included, to the
-  container at run time from outside that folder (a Compose override's
-  `environment:` or `env_file:` kept elsewhere); and set `RPG_DB_PATH` only
-  in the process environment, since `.env` is read after `db.js` has chosen
-  its path.
+- "Docker Installation": a warning only, no new configuration advice, until
+  the separate Docker plan lands: the Docker files are not ready for
+  production use (the build copies the whole folder, `.env` and local data
+  included; the Compose file does not pass `ADMIN_SECRET`, so `/admin`'s API
+  stays closed; the image has no Claude Code); use the native install.
 - Verify: `git diff --check`.
 
 ### Docker, recorded for a separate plan (formerly A3)
@@ -458,3 +470,19 @@ approval of the plan is what approves them.
   put the admin secret into an image layer; MEDIUM: a pending host choice
   treated as settled; MEDIUM: helper-only entry-point tests; MEDIUM: an
   open-mode test listening on every address) — admitted and repaired.
+- Seventh pass, openreview codex (`gpt-6.2-astra` @ xhigh, as above) over
+  `24f32fb244fbe65b6a8f2dc7e9b4d0687dccfcb5..6c91c1753efbae57a7a8d110614c33b08f2ef7f2`:
+  acceptable_with_changes; 2026-12-12 01:31:45–01:35:24 UTC; resolved model
+  not reported; capability proof succeeded; every command a read. Material
+  changes, all adopted: (1) first-time database initialization separate
+  from later starts, which require the database (and the data mount) — A2's
+  unit example; (2) and the related finding on `RPG_DB_PATH` in Docker —
+  A2's Docker section is reduced to a warning with no configuration advice,
+  so it cannot mislead; the configuration belongs to the separate Docker
+  plan; (3) a route test with the default deadline — A1 test 4b; (4) the
+  symlinked launch is not a hosting prerequisite — A0 is independent and
+  the slice order says so. Findings: four (HIGH: a generic unit can restart
+  on an empty database; MEDIUM: a service `env_file` alone cannot supply
+  the Compose configuration; HIGH: interim Docker advice can put campaigns
+  outside the volume; MEDIUM: no test of the default deadline) — admitted
+  and repaired as above.
