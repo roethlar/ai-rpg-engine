@@ -4,7 +4,7 @@
 provider the effective configuration chose, so a system-selected provider with its own credential
 could receive the player's turn.
 
-**Status**: Fixed (not re-reviewed)
+**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); held: a design question is with the owner (see the plan's Review)
 
 **Branch**: `master` (one finding per commit)
 

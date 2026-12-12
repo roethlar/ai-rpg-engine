@@ -4,7 +4,7 @@
 where every game turn refuses (a `.env` in the Codex home), while provider variables in that file
 reached the recipe's own children.
 
-**Status**: Fixed (not re-reviewed)
+**Status**: Closed by Codex's second confirmation (`542376b..dd708cf`), for the reported recipe bypass
 
 **Branch**: `master` (one finding per commit)
 

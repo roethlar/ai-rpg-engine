@@ -3,7 +3,7 @@
 **Severity**: MEDIUM — it needs a large skill tree, but then every Codex call fails to spawn, and
 the error misnames the cause as oversized instructions.
 
-**Status**: Fixed as far as the CLI allows (not re-reviewed)
+**Status**: Closed by Codex's second confirmation (`542376b..dd708cf`), for the Linux per-argument failure
 
 **Branch**: `master` (one finding per commit)
 

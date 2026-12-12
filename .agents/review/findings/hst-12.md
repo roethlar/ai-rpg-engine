@@ -4,7 +4,7 @@
 login does not match the effective login policy. With the account's own Codex home that is the
 owner's sign-in.
 
-**Status**: Fixed (not re-reviewed)
+**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); held: a design question is with the owner (see the plan's Review)
 
 **Branch**: `master` (one finding per commit)
 

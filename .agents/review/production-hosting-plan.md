@@ -1429,3 +1429,103 @@ read. One commit per item.
 - **Not done:** no live turn was spent (still 3 of 10); stub runs and
   scratch homes sufficed. The real `/etc` layer was emulated by a user layer
   where it mattered. Codex's own run of the suite is still outstanding.
+
+### Codex's second confirmation, 2026-12-12
+
+Codex (`gpt-6.2-astra`, xhigh) ran `codereview`'s confirmation, read-only,
+over `542376b..dd708cf`, reviewing SHA
+`dd708cf030a8b210b0f01d909ee7b9bb54091e9e`, 19:29:56–19:39:16 UTC. The
+orchestrating session dispatched it. It ran neither the suite nor `codex`;
+its citations are pinned to `rust-v0.165.0`.
+
+Verdict: not acceptable. In its words, "a stable Linux configuration can let
+the loopback check pass while generation sends the game prompt and the
+owner's authentication to another destination".
+
+- **Closed:** hst-13 (L3) for the recipe bypass; hst-14 (L4) for the
+  per-argument failure.
+- **Partly closed, now held: a design question is with the owner.**
+  - hst-7 (K2): the last fingerprint still precedes the CLI's own load, and
+    a cloud marker nulls the local digest.
+  - hst-8 (K3): a file appearing after the last check; and with `HOME` and
+    `CODEX_HOME` both unset, the CLI falls back to the account's home from
+    the password database.
+  - hst-9 (K4): see hst-18.
+  - hst-10 (K5): the `chatgpt` policy also accepts personal-access-token and
+    agent-identity logins.
+  - hst-11 (L1): see hst-15.
+  - hst-12 (L2): see hst-16 and hst-17.
+- **New findings, hst-15 to hst-20** (M1–M6; records in
+  `.agents/review/findings/`):
+  - hst-15 (M1, HIGH): the legacy `managed_config.toml` merges after session
+    flags, so its `openai_base_url` redirects generation.
+  - hst-16 (M2, HIGH): policy is matched as text, not parsed as TOML.
+  - hst-17 (M3, HIGH): a changed configuration becomes the baseline without
+    the policy guard.
+  - hst-18 (M4, HIGH): a skill can escape both the exclusions and the count.
+  - hst-19 (M5, MEDIUM): the host check gave all models one deadline.
+  - hst-20 (M6, MEDIUM): fitting a large inventory blocks the event loop.
+- **Found while assessing the owner's question, hst-21 (HIGH, held):**
+  skills above the working folder. The CLI adds `.agents/skills` up to the
+  nearest `.git`, and every project layer's `.codex/skills`, without a trust
+  check. Shown on 0.174.0 with the stub: both kinds of planted skill under a
+  stand-in for `/tmp` reached the request when named.
+- **Disposition.** The orchestrating session is asking the owner whether to
+  replace most of this machinery with two rules. First, the Codex child runs
+  in a home of its own (service-owned `HOME` and `CODEX_HOME`, with its own
+  `codex login`). Second, Codex turns are refused while `/etc/codex` holds
+  any configuration, requirements, managed or skills file. So hst-15 to
+  hst-18, hst-20, hst-21 and the residuals above are held.
+- **hst-19 (M5), admitted, fixed:** `codexPreflight` now opens a fresh
+  session per model, as a turn does, so each model gets a whole turn's
+  deadline and its own sign-in and policy checks. Shown first with the old
+  loop and three 600 ms probes under a 1,000 ms deadline: the second probe
+  was killed. The test fails with the old loop restored.
+
+**Assessment of the two rules** (asked by the orchestrating session; no code
+written; 0.165.0 source).
+
+- **What they would make redundant.**
+  - The `AGENTS` and skills detection and notice (hst-4), the per-path skill
+    exclusions with their scan, budget and fit (hst-9, hst-14, hst-18,
+    hst-20), and the `.env` presence refusal (hst-8): a service-owned home
+    holds none of these unless the operator puts them there.
+  - The text policy matcher (hst-11, hst-12, hst-15, hst-16), replaced by a
+    presence check of `/etc/codex`.
+  - The system-file fingerprint and its re-checks (hst-7, hst-17), which
+    reduce to "still absent" before and after each run.
+  - The logout hazards (hst-12, hst-10): any login a run could remove is
+    the service's own, never the owner's.
+- **What to keep as defence in depth, being cheap and outside the rules.**
+  - H5's tool probe, the catalog rewrite and the switches: the CLI itself,
+    and its catalog, change with versions.
+  - The generation pins (provider, `openai_base_url`, file store,
+    `forced_login_method`, `--ignore-user-config`, `--strict-config`).
+  - The exact child environment, the process group, sign-in status before
+    every run, and the per-spawn `.env` check (one `stat`).
+  - `skills.include_instructions=false` and `skills.bundled.enabled=false`.
+  - Refusing to run when `HOME` or `CODEX_HOME` is unset, so the password
+    database fallback (hst-8 residual) can never apply.
+- **What would defeat the rules on 0.165.0.**
+  1. Skills above the working folder (hst-21). The working folder must live
+     under a service-owned path no other account can write (a private
+     `TMPDIR`, systemd `PrivateTmp=yes`, or a folder in the service home).
+     Otherwise any local account can plant skills through `/tmp`.
+  2. An enterprise cloud bundle (business, education or enterprise plans;
+     `cloud-config`) is account-level, remote, and lies outside
+     `/etc/codex`. It can add configuration and requirements, and its cache
+     lives in the service's Codex home. The rules hold only for a personal
+     plan; refusing when a cloud-bundle cache appears would extend rule 2.
+  3. Nothing else found. The packaged defaults are embedded in the binary
+     (`config/src/loader/mod.rs`, `include_str!("../../defaults.toml")`), so
+     they are versioned with it. `~/.agents/skills` follows `HOME`
+     (`host_roots.rs`, `home_dir()`). On Linux the system proxy comes from
+     the environment only, which the provider does not pass
+     (`http-client/src/outbound_proxy.rs`: macOS and Windows only). Plugins
+     and apps are switched off; MCP servers come only from configuration
+     layers. The CLI writes state into its own home (databases, caches),
+     none of it configuration it reads back for tools.
+  4. A service account that is the owner's own account would still make the
+     owner's real home reachable by other means (the password database), so
+     the rules work best with a separate system account, or at least with
+     `HOME` always set explicitly.

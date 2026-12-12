@@ -3,7 +3,7 @@
 **Severity**: HIGH — the subscription-only rule could be checked against one store and a turn run on
 another: refused despite a valid sign-in, or run on an API-key login after the ChatGPT check passed.
 
-**Status**: Reopened by Codex's confirmation (partly closed); fixed again (not re-reviewed)
+**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); held: a design question is with the owner (see the plan's Review)
 
 **Branch**: `master` (one finding per commit)
 

@@ -3,7 +3,7 @@
 **Severity**: HIGH — after a pass, a change to the system configuration could add a tool to every
 later turn while the provider (and `/admin`) kept reporting the pass, breaking H5.
 
-**Status**: Reopened by Codex's confirmation (partly closed); fixed again (not re-reviewed)
+**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); held: a design question is with the owner (see the plan's Review)
 
 **Branch**: `master` (one finding per commit)
 

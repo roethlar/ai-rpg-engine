@@ -4,7 +4,7 @@
 private operating instructions) into the model's context, where narration can repeat them, even
 with no tool offered.
 
-**Status**: Reopened by Codex's confirmation (partly closed); fixed again (not re-reviewed)
+**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); held: a design question is with the owner (see the plan's Review)
 
 **Branch**: `master` (one finding per commit)
 

@@ -48,13 +48,27 @@ to `docs/history/state-archive.md`.
   - hst-13, one shared preflight (`codexPreflight`), which the phase-2 recipe now calls;
   - hst-14, the skill list bounded under Linux's per-argument limit.
 
-  The plan's Review section and `.agents/review/index.md` hold them; active review loop: see
-  that index. No further live turn was used (3 of 10). Open owner question, raised by the
-  orchestrating session: whether the host's service gets a Codex home of its own (hst-4).
+  Codex's second confirmation (`542376b..dd708cf`) closed hst-13 and hst-14, but was not
+  acceptable. It found hst-7 to hst-12 partly closed, and raised M1–M6 (hst-15 to hst-20). The
+  implementing agent added hst-21 (skills above the working folder under `/tmp`).
+  - Fixed: hst-19 only (the host check now gives each model a turn's deadline, in a fresh
+    session).
+  - Held, because a design question is with the owner: hst-15 to hst-18, hst-20, hst-21, and
+    the residuals of hst-7 to hst-12.
 
-  Next: a re-review of hst-7 to hst-14, if the orchestrating session dispatches one. Then
-  phase 2, which includes running `codexPreflight` on the host's own CLI (0.165.0) before
-  players use it.
+  The plan's Review section and `.agents/review/index.md` hold them, with an assessment of the
+  owner's question; active review loop: see that index. No further live turn was used (3 of
+  10).
+
+  Open owner question, raised by the orchestrating session: whether to replace most of the
+  defensive machinery with two rules. The Codex child would run in a home of its own
+  (service-owned `HOME` and `CODEX_HOME`, its own login), and Codex turns would be refused while
+  `/etc/codex` holds any configuration. Separately, whether the host's service gets its own
+  Codex home (hst-4).
+
+  Next: on the owner's answer, the plan amendment the orchestrating session sends. Then phase
+  2, which includes running `codexPreflight` on the host's own CLI (0.165.0) before players use
+  it.
   The 2026-12-12 decision records the key-rights auth workstream as
   next. The host side lives in the owner's private host-configuration repository, never here
   (public mirror). Hosting does not make the game shipped or validated. Open item, not hosting
