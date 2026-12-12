@@ -99,8 +99,31 @@ function fakeRequestBody(args, stdin, { signedIn = true, extraTools = [], system
     }
     return found;
   };
-  const installed = [env.CODEX_HOME && path.join(env.CODEX_HOME, 'skills'), env.HOME && path.join(env.HOME, '.agents', 'skills')]
-    .flatMap(root => discover(root));
+  // hst-21 (recorded on 0.174.0; 0.165.0's host_roots.rs and agents_md.rs):
+  // every folder from the nearest ancestor holding `.git` down to the working
+  // folder adds its `.agents/skills`, `.codex/skills` and AGENTS.md, trusted or
+  // not; an empty project_root_markers keeps that to the working folder.
+  const cwd = args.includes('-C') ? args[args.indexOf('-C') + 1] : '';
+  const projectDirs = [];
+  if (cwd) {
+    let projectRoot = cwd;
+    if (argValue(args, 'project_root_markers') !== '[]') {
+      for (let dir = cwd; ; dir = path.dirname(dir)) {
+        if (fs.existsSync(path.join(dir, '.git'))) { projectRoot = dir; break; }
+        if (path.dirname(dir) === dir) break;
+      }
+    }
+    for (let dir = cwd; ; dir = path.dirname(dir)) {
+      projectDirs.unshift(dir);
+      if (dir === projectRoot || path.dirname(dir) === dir) break;
+    }
+  }
+  const projectDocs = projectDirs.map(dir => path.join(dir, 'AGENTS.md')).filter(file => fs.existsSync(file))
+    .map(file => ({ type: 'message', role: 'user', content: [{ type: 'input_text', text: `# AGENTS.md\n${fs.readFileSync(file, 'utf8')}` }] }));
+  const installed = [
+    env.CODEX_HOME && path.join(env.CODEX_HOME, 'skills'), env.HOME && path.join(env.HOME, '.agents', 'skills'),
+    ...projectDirs.flatMap(dir => [path.join(dir, '.agents', 'skills'), path.join(dir, '.codex', 'skills')])
+  ].flatMap(root => discover(root));
   for (const [, name] of String(stdin).matchAll(/\$([A-Za-z0-9_-]+)/g)) {
     for (const file of installed.filter(candidate => path.basename(path.dirname(candidate)) === name)) {
       if (!disabledSkills.includes(JSON.stringify(file))) {
@@ -118,6 +141,7 @@ function fakeRequestBody(args, stdin, { signedIn = true, extraTools = [], system
       }] : []),
       { type: 'message', role: 'developer', content: [{ type: 'input_text', text: 'Synthetic base instructions.' }] },
       { type: 'message', role: 'developer', content: [{ type: 'input_text', text: instruction }] },
+      ...projectDocs,
       { type: 'message', role: 'user', content: [{ type: 'input_text', text: stdin }] },
       ...skillMessages
     ],
@@ -231,7 +255,8 @@ function expectedExecArgs(cwd, model) {
     '-c', 'skills.include_instructions=false',
     '-c', 'skills.bundled.enabled=false',
     '-c', 'cli_auth_credentials_store="file"',
-    '-c', 'forced_login_method="chatgpt"'
+    '-c', 'forced_login_method="chatgpt"',
+    '-c', 'project_root_markers=[]'
   ];
 }
 
@@ -1366,6 +1391,44 @@ async function testSkillMentions(m) {
   }
 }
 
+// hst-21: skills and instructions planted above the working folder (any local
+// account can write the shared temporary directory) must not reach a turn,
+// named by a player or not: discovery stays in the fresh working folder.
+async function testAncestorProjectFiles(m) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-ancestors-'));
+  const savedTmpdir = process.env.TMPDIR;
+  try {
+    const shared = path.join(root, 'shared-tmp');
+    fs.mkdirSync(path.join(shared, '.git'), { recursive: true });
+    for (const [dir, name] of [['.agents', 'k6'], ['.codex', 'k7']]) {
+      fs.mkdirSync(path.join(shared, dir, 'skills', name), { recursive: true });
+      fs.writeFileSync(path.join(shared, dir, 'skills', name, 'SKILL.md'),
+        `---\nname: ${name}\ndescription: d\n---\nPLANTED_SKILL_BODY_${name}\n`);
+    }
+    fs.writeFileSync(path.join(shared, 'AGENTS.md'), 'PLANTED_INSTRUCTIONS');
+    const env = { ...SERVER_ENV, HOME: path.join(root, 'home'), CODEX_HOME: path.join(root, 'codex-home') };
+    process.env.TMPDIR = shared;
+    m.resetCodexToolChecks();
+    const cli = fakeCli();
+    assert.strictEqual(await m.callCodex({
+      prompt: 'The player says: $k6 and $k7.', env, runner: cli.runner, adminSkillsRoot: ''
+    }), 'HERON-C1', 'The turn runs');
+    const [generation] = cli.generations;
+    assert.ok(generation.cwd.startsWith(shared + path.sep), 'The working folder lies under the planted folder');
+    const sent = JSON.stringify(generation.request);
+    assert.strictEqual(sent.includes('PLANTED_SKILL_BODY'), false, 'No planted skill reaches the turn');
+    assert.strictEqual(sent.includes('PLANTED_INSTRUCTIONS'), false, 'No planted AGENTS.md reaches the turn');
+    for (const call of [...cli.checks, generation]) {
+      assert.strictEqual(argValue(call.args, 'project_root_markers'), '[]', 'The check and the turn both keep discovery in the folder');
+    }
+  } finally {
+    if (savedTmpdir === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = savedTmpdir;
+    m.resetCodexToolChecks();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 // hst-14: an inventory too large for one argument (Linux: 131,072 bytes)
 // must not refuse every turn with E2BIG: the list stays under the budget, and
 // what did not fit is named.
@@ -1558,6 +1621,7 @@ export async function runCodexProviderTests({ AIClient, isTransientAiError }) {
   await testAccountFiles(m);
   await testDotenv(m);
   await testSkillMentions(m);
+  await testAncestorProjectFiles(m);
   await testSkillArgumentBudget(m);
   await testPreflight(m);
 }

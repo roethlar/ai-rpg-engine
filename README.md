@@ -124,7 +124,8 @@ off its tools, and before the first turn on each CLI version and model it checks
 loopback endpoint and without a model call, that the request the CLI builds offers the model no
 tool. Until that check passes, the provider is unavailable for that model. The Council role's
 instruction goes in as Codex's developer instructions, the player's text on standard input; the CLI
-also runs in its read-only sandbox, with no session files. In `/admin` the Codex row reports
+also runs in its read-only sandbox, with no session files, and finds no project files above its
+fresh working folder (`project_root_markers` is empty). In `/admin` the Codex row reports
 install, sign-in and tool-check status without a generation.
 
 Some of the account's own Codex setup still reaches every game turn. Codex sends the model the

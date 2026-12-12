@@ -93,7 +93,14 @@ export const CODEX_CONFIG_SWITCHES = Object.freeze([
   // (0.165.0 takes it from the merged configuration, where `-c` wins). `exec`
   // logs the account out when its login does not match the policy, so a run
   // starts only after `login status` under this same pin said ChatGPT.
-  '-c', 'forced_login_method="chatgpt"'
+  '-c', 'forced_login_method="chatgpt"',
+  // hst-21: no project discovery above the working folder. By default the CLI
+  // walks up to the nearest `.git` and adds every `.agents/skills`,
+  // `.codex/skills` and AGENTS.md on the way, with no trust check, and the
+  // working folder lies under the shared temporary directory. An empty marker
+  // list keeps discovery in the fresh folder (0.165.0: host_roots.rs,
+  // agents_md.rs, config loader), as `--setting-sources ''` does for Claude Code.
+  '-c', 'project_root_markers=[]'
 ]);
 
 function providerError(message, { status, transient = false, code } = {}) {

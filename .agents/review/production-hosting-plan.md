@@ -1558,3 +1558,18 @@ written; 0.165.0 source).
      owner's real home reachable by other means (the password database), so
      the rules work best with a separate system account, or at least with
      `HOME` always set explicitly.
+
+### H7 applied to the held findings, 2026-12-12
+
+The owner's H7 ruling (above) decided how each held finding is handled: Codex
+is held to the Claude Code provider's isolation, no more and no less. The
+implementing agent decided each item on evidence, without live turns (still
+3 of 10).
+
+- **hst-21, fixed (a gap).** Claude Code's documentation shows that
+  `--setting-sources ''` and `--disable-slash-commands` keep everything above
+  its working folder out, so Codex was less isolated. Every Codex command now
+  passes `-c project_root_markers=[]`, the CLI's own switch, which keeps the
+  discovery of skills, AGENTS.md and project configuration in the fresh
+  working folder (0.165.0 source; shown on 0.174.0 with the stub). The test
+  fails without the switch. Details in the finding.
