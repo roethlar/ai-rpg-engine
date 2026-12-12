@@ -20,6 +20,28 @@ Supersedes:
 <Optional prior decision, doc, or rule.>
 -->
 
+### 2026-12-12 - Codex game turns get plain replies; the one other test player may use the owner's subscriptions
+
+Status: Active (planning direction; no code approved)
+
+Decision:
+The Codex provider (hosting plan A5) runs with no tool reaching the model (its model catalog
+overridden, evidence gate C2) and also in Codex's `read-only` sandbox where the two combine;
+if they cannot, plain replies alone ship and the plan records why. The one other test player's
+turns may run on the owner's Claude Code and Codex subscriptions, as the host's do (no routing
+change). The app's open non-production items do not block hosting.
+`.agents/review/production-hosting-plan.md` (H2, H5, H6) owns the details.
+
+Reason:
+Owner, 2026-12-12, answering the hosting plan's decisions H2, H5 and H6 (relayed by the
+orchestrating session): **"h2. no"**, **"h5. plain replies. read-only sandbox if plausible."**
+and **"h6. there will only be one other test player. allow it."** Asked with their
+consequences, including that game prompts carry players' text and that the vendors' terms on
+other people's turns were not established.
+
+Supersedes:
+Nothing.
+
 ### 2026-12-12 - Hosting keeps both secrets; key-rights auth is next; Codex is a phase-1 backend
 
 Status: Active (planning direction; no code approved)

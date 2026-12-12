@@ -3,8 +3,8 @@
 **Status (2026-12-12).** Drafted on the owner's request to run this app as a
 supervised, always-on service on one of the owner's own servers and list it in
 the owner's home portal. Planning only: no code in this plan is approved. The
-owner ruled H1, H3 and H4 on 2026-12-12 (below, with their wording); H2,
-H5 and H6 are pending; then the owner's go. Reviewed in eleven Codex passes without
+owner ruled H1–H6 on 2026-12-12 (below, with their wording); the owner's
+go is pending. Reviewed in eleven Codex passes without
 consensus (the last revision unreviewed); the record and its provenance are at the end.
 
 **Where the host side lives.** Choosing the server, its account, service unit,
@@ -67,41 +67,30 @@ owner's words in quotes):
   The plan keeps none: the 2026-09-08 decision requires the owner's approval
   of a live test's models, scope and spending, and nothing here needs one;
   the owner's first real session is the live check.
-
-Pending (ask one at a time):
-
-- **H2 — Open items before hosting.** Context: `.agents/state.md` lists the
-  non-production `baseUrl`/`ollamaUrl` hardening as optional and unapproved,
-  and the gameplay-only run as awaiting approval. In production mode the first
-  does not apply (`resolveAiEndpointPolicy` ignores request and stored
-  endpoints; only the environment's `OLLAMA_URL`/`CUSTOM_ENDPOINT_URL` count),
-  and the second is a game-quality check unrelated to hosting.
-  Recommendation: neither blocks hosting; host with `NODE_ENV=production`.
-- **H5 — What Codex may do inside a game turn.** Context: `codex exec`
-  runs an agent with shell and file tools; in its `read-only` sandbox it
-  can still read every file the service account can read. Game prompts
-  carry players' text, including a remote seat player's, so a crafted
-  input could steer Codex to read a file and the narration would show it
-  to the table. The Claude Code provider runs with no tools (`--tools ''`).
-  Options: (a) Codex as shipped, `read-only` sandbox, tools available;
-  (b) Codex with no tool reaching the model (its model catalog overridden
-  so only plain replies remain, the same technique the owner's other
-  project uses; evidence gate C2). Consequence of (a): no extra work, and
-  any file the account can read can reach the table; of (b): an evidence
-  gate and a little more code, and Codex then answers like the other
-  providers. Recommendation: (b).
-- **H6 — Whose turns may run on the owner's subscriptions.** Context: a
-  seat player's turns reach the same server AI configuration as the host's
-  (`server.js` turn route), so with Claude Code or Codex assigned to a
-  Council role, or as a role's fallback, another person's play runs on the
-  owner's personal subscription. Whether the vendors' terms allow that is
-  not established here. Options: (a) any turn may use them (no code
-  change); (b) seat turns may use only providers that are not personal
-  subscriptions (Ollama, or an API key), checked per call including on
-  fallback; (c) decide later, before a second person plays. Consequence of
-  (b): code in the routing and a setting; of (c): nothing now, and the
-  question returns with the remote playtest. Recommendation: (c) — the
-  owner is the only player for now; ask again before anyone else plays.
+- **H2 — Open items before hosting: ruled "no".** Asked whether the
+  open items block hosting (the non-production `baseUrl`/`ollamaUrl`
+  hardening, optional and unapproved, which production mode does not use:
+  `resolveAiEndpointPolicy` ignores request and stored endpoints and counts
+  only the environment's `OLLAMA_URL`/`CUSTOM_ENDPOINT_URL`; and the
+  gameplay-only run awaiting approval, a game-quality check), the owner
+  answered "no". Neither blocks hosting; the host runs with
+  `NODE_ENV=production`.
+- **H5 — What Codex may do inside a game turn: ruled (b), "plain replies.
+  read-only sandbox if plausible."** Context as asked: `codex exec` runs an
+  agent with shell and file tools; in its `read-only` sandbox it can still
+  read every file the service account can read, and game prompts carry
+  players' text, so a crafted input could steer it to read a file and the
+  narration would show it to the table. Recorded reading: A5 overrides
+  Codex's model catalog so no tool reaches the model (evidence gate C2)
+  and also keeps `--sandbox read-only`; if C2 shows the two cannot be
+  combined, A5 records why and ships plain replies alone.
+- **H6 — Whose turns may run on the owner's subscriptions: ruled (a),
+  "there will only be one other test player. allow it."** A seat player's
+  turns reach the same server AI configuration as the host's (`server.js`
+  turn route), so with Claude Code or Codex assigned to a Council role, or
+  as a role's fallback, the one other test player's turns run on the
+  owner's personal subscriptions. No code change. Whether the vendors'
+  terms allow that was not established; the owner allowed it knowing so.
 
 ## Facts (from the code at `24f32fb`)
 
@@ -420,7 +409,8 @@ Not to be built. The design reviewed before the ruling, kept for the record:
   or other credential or provider variable reaches it; `--ignore-user-config`
   (no account-level settings or MCP servers), `exec --json --ephemeral
   --skip-git-repo-check --sandbox read-only -C <tmp> [-m <model>] -`, plus
-  H5's tool override when H5 = (b). The Council role's system instruction
+  H5's tool override (H5 ruled (b); the `read-only` sandbox stays, per
+  the same ruling). The Council role's system instruction
   goes through Codex's developer-instruction channel (the configuration key
   established in C1), the prompt on stdin, so player text never carries the
   role's priority. Output capped at 4 MiB; `CODEX_TIMEOUT_MS` (default
@@ -438,7 +428,7 @@ Not to be built. The design reviewed before the ruling, kept for the record:
   generation), in the same explicit environment and configuration as the
   generation: `codex --version`, then `codex login status`, which must
   report a ChatGPT sign-in; an API-key sign-in or none is refused.
-- H5 = (b): the provider is available only after a tool check for the
+- H5 (ruled (b)): the provider is available only after a tool check for the
   exact CLI version and model passes — the model-visible tool list, read
   from what the CLI sends the model (not from a prompt's answer), is empty;
   the result is stored with the CLI version and the configuration hash, and
@@ -449,7 +439,7 @@ Not to be built. The design reviewed before the ruling, kept for the record:
   developer-instruction key, and `codex login status` for a ChatGPT
   sign-in, an API key and none (a usage-limit stream is captured only if
   one occurs; otherwise its handling follows the documented shape and is
-  tested from a synthetic fixture); C2 (H5 = (b)) — the tool-list check
+  tested from a synthetic fixture); C2 (H5) — the tool-list check
   above on the installed version. C1 and C2 cost a few turns of the owner's
   Codex allowance; they are agent-run model calls, so per the 2026-09-08
   decision their scope (these prompts, at most ten turns) needs the

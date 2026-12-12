@@ -9,9 +9,11 @@ to `docs/history/state-archive.md`.
 - **PRODUCTION HOSTING IS PLANNED, NOT APPROVED (2026-12-11).** The owner asked to run the app
   as an always-on service on one of the owner's own servers and list it in the owner's portal.
   `.agents/review/production-hosting-plan.md` owns the app-side scope (entry-point guard, health
-  endpoint, hosting docs, a Codex subscription provider) and its decisions: H1, H3 and H4 ruled
-  2026-12-12 (both secrets stay on the server; Codex is phase 1; no agent live check), H2, H5
-  and H6 pending; reviewed in eleven Codex passes without consensus; the 2026-12-12 decision records the key-rights auth workstream as next. The
+  endpoint, hosting docs, a Codex subscription provider) and its decisions: H1–H6 ruled
+  2026-12-12 (both secrets stay on the server; Codex is phase 1; no agent live check; the open
+  items do not block hosting; Codex gives plain replies, in its read-only sandbox where
+  plausible; the one other test player's turns may use the owner's subscriptions), the owner's
+  go pending; reviewed in eleven Codex passes without consensus; the 2026-12-12 decision records the key-rights auth workstream as next. The
   host side lives in the owner's private host-configuration repository, never here (public
   mirror). No code is approved; hosting does not make the game shipped or validated. Open
   item, not hosting work: the Docker image can carry a configured checkout's `.env` and local
