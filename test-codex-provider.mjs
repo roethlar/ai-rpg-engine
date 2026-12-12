@@ -86,10 +86,24 @@ function fakeRequestBody(args, stdin, { signedIn = true, extraTools = [], system
   // whole SKILL.md unless skills.config turns its path off.
   const disabledSkills = argValue(args, 'skills.config') || '';
   const skillMessages = [];
+  // Discovery as the CLI's: recursive to depth 6 under each root (hst-9);
+  // the bundled `.system` set only while bundled skills are on.
+  const bundledOff = argValue(args, 'skills.bundled.enabled') === 'false';
+  const discover = (root, depth = 0, found = []) => {
+    if (depth > 6 || !root || !fs.existsSync(root)) return found;
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (depth === 0 && entry.name === '.system' && bundledOff) continue;
+      const full = path.join(root, entry.name);
+      if (entry.isFile() && entry.name === 'SKILL.md') found.push(full);
+      else if (entry.isDirectory()) discover(full, depth + 1, found);
+    }
+    return found;
+  };
+  const installed = [env.CODEX_HOME && path.join(env.CODEX_HOME, 'skills'), env.HOME && path.join(env.HOME, '.agents', 'skills')]
+    .flatMap(root => discover(root));
   for (const [, name] of String(stdin).matchAll(/\$([A-Za-z0-9_-]+)/g)) {
-    for (const root of [env.CODEX_HOME && path.join(env.CODEX_HOME, 'skills'), env.HOME && path.join(env.HOME, '.agents', 'skills')]) {
-      const file = root && path.join(root, name, 'SKILL.md');
-      if (file && fs.existsSync(file) && !disabledSkills.includes(JSON.stringify(file))) {
+    for (const file of installed.filter(candidate => path.basename(path.dirname(candidate)) === name)) {
+      if (!disabledSkills.includes(JSON.stringify(file))) {
         skillMessages.push({ type: 'message', role: 'user', content: [{ type: 'input_text', text: `<skill>\n${fs.readFileSync(file, 'utf8')}` }] });
       }
     }
@@ -1323,6 +1337,21 @@ async function testSkillMentions(m) {
     writeSkill(path.join(codexHome, 'skills'), 'later');
     await m.callCodex({ prompt: 'x', env, runner: cli.runner, adminSkillsRoot: '' });
     assert.strictEqual(cli.checks.length, 2, 'A skill installed after a pass changes the argv, so the check runs again');
+
+    // hst-9 reopened: skills the CLI discovers deeper or wider than the old
+    // scan (depth 5; after 2,500 entries) are turned off too.
+    const deepSkill = writeSkill(path.join(codexHome, 'skills', 'a', 'b', 'c', 'd'), 'deep');
+    fs.mkdirSync(path.join(codexHome, 'skills', 'aaa'));
+    for (let i = 0; i < 2500; i += 1) fs.writeFileSync(path.join(codexHome, 'skills', 'aaa', `f${i}`), '');
+    const wideSkill = writeSkill(path.join(codexHome, 'skills', 'zzz'), 'wide');
+    m.resetCodexToolChecks();
+    const far = fakeCli();
+    await m.callCodex({ prompt: 'The player says: $deep and $wide.', env, runner: far.runner, adminSkillsRoot: '' });
+    const farArgs = argValue(far.generations[0].args, 'skills.config');
+    assert.ok(farArgs.includes(JSON.stringify(deepSkill)) && farArgs.includes(JSON.stringify(wideSkill)),
+      'A skill at depth 5, and one after 2,500 entries, are turned off');
+    assert.strictEqual(JSON.stringify(far.generations[0].request).includes('PRIVATE_SKILL_BODY'), false,
+      'and mentioning them brings in no SKILL.md');
   } finally {
     m.resetCodexToolChecks();
     fs.rmSync(root, { recursive: true, force: true });

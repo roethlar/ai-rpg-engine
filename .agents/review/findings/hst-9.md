@@ -4,7 +4,7 @@
 private operating instructions) into the model's context, where narration can repeat them, even
 with no tool offered.
 
-**Status**: Fixed (not re-reviewed)
+**Status**: Reopened by Codex's confirmation (partly closed); fixed again (not re-reviewed)
 
 **Branch**: `master` (one finding per commit)
 
@@ -92,3 +92,19 @@ models.
 Reviewer: codex / gpt-6.2-astra / xhigh / not stated — as in `hst-6`. Codex's finding K4. Its
 approach was adopted: keep game input from activating host skills while accepting turns, verified
 with synthetic body markers, and correct the operator notice.
+
+## Reopened (Codex's confirmation over `e6360a1..542376b`)
+
+**Residual:** the provider's scan stopped at depth 4 and 2,000 entries. The CLI discovers to depth
+6, with 2,000 directories and 20,000 entries per root (`ext/skills/src/loader` at `rust-v0.165.0`,
+and the same at 0.174.0), so a skill beyond the provider's limit stayed selectable by mention. The
+fake looked only one level deep.
+
+**Fix:** the scan now goes to depth 8 and 50,000 entries per root, a superset of the CLI's limits
+(turning off a path the CLI never found is harmless), in sorted order so its reach is
+deterministic. The fake discovers recursively to depth 6, as the CLI does, and leaves out the
+bundled `.system` set while `skills.bundled.enabled=false`.
+
+**Test:** a skill five levels down, and one placed after 2,500 entries, are both turned off, and
+mentioning them brings in no body. Restoring either old limit fails it. (The fake now also makes
+the bundled-skills switch visible in behaviour, not only in the argv.)

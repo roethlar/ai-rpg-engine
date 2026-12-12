@@ -50,8 +50,12 @@ const SYSTEM_POLICY_KEYS = {
     'allowed_chatgpt_workspaces', 'cli_auth_credentials_store'
   ]
 };
-const SKILL_SCAN_DEPTH = 4;
-const SKILL_SCAN_ENTRIES = 2_000;
+// hst-9: at least as far as the CLI's own discovery (ext/skills/src/loader at
+// rust-v0.165.0 and 0.174.0: depth 6, 2,000 directories and 20,000 entries per
+// root, directory symlinks followed). Turning off a path the CLI never found
+// is harmless; missing one it did find is not.
+const SKILL_SCAN_DEPTH = 8;
+const SKILL_SCAN_ENTRIES = 50_000;
 
 /**
  * H5 (plain replies): with the rewritten model catalog these switches leave
@@ -873,7 +877,7 @@ async function collectSkillFiles(root, skipTopLevel = new Set()) {
   const walk = async (dir, depth) => {
     let entries;
     try {
-      entries = await readdir(dir, { withFileTypes: true });
+      entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     } catch (error) {
       return;
     }

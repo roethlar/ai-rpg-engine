@@ -1411,3 +1411,10 @@ read. One commit per item.
   - **What remains:** the CLI's own start-up instant, which no option
     pins.
   - **Guard proof:** three mutations fail the tests.
+- **hst-9 (K4 residual), reopened, fixed again.**
+  - **The residual:** the provider's scan (depth 4, 2,000 entries) stopped
+    short of the CLI's discovery (depth 6, 20,000 entries per root).
+  - **Fix:** the scan is now a superset (depth 8, 50,000 entries per root,
+    sorted). The fake discovers as deep as the CLI.
+  - **Guard proof:** a skill at depth 5, and one after 2,500 entries, are
+    both turned off. Restoring either old limit fails the test.

@@ -14,7 +14,7 @@ Review.
 | hst-6 | HIGH | The tool check hid `image_gen`, which the real ChatGPT provider offers | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-7 | HIGH | A stored tool-check pass outlives a change to the system configuration the CLI loads | `[~]` reopened by Codex's confirmation; fixed again, not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-8 | HIGH | The native CLI loads the Codex home's `.env` past the provider's environment filter | `[~]` reopened by Codex's confirmation; fixed again, not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
-| hst-9 | HIGH | A player's `$name` can pull an installed skill's whole SKILL.md into the turn | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-9 | HIGH | A player's `$name` can pull an installed skill's whole SKILL.md into the turn | `[~]` reopened by Codex's confirmation; fixed again, not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-10 | HIGH | The sign-in check and the generation could read different credential stores | `[~]` reopened by Codex's confirmation; fixed again, not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-11 | HIGH | A passing subscription check could send the game turn through another provider | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-12 | HIGH | An inherited login policy could make a run delete the account's stored login | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
