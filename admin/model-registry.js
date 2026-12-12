@@ -264,6 +264,12 @@ export function catalogRequestFor(state, provider) {
  * switch this version does not know), which signing in again would not fix.
  */
 export function codexStatusText(status) {
+  if (status?.dotenv) {
+    return {
+      message: 'Codex is unavailable: its home holds a .env file, which the CLI would load into its environment.',
+      ok: false
+    };
+  }
   if (!status?.installed) return { message: 'Codex is not installed.', ok: false };
   const version = status.version ? ` · v${status.version}` : '';
   if (!status.signedIn) {

@@ -137,6 +137,7 @@ function safeCodexStatus(raw) {
     : 0;
   return {
     installed: raw?.installed === true,
+    dotenv: raw?.dotenv === true,
     signedIn: raw?.signedIn === true && authMethod === 'chatgpt',
     authMethod,
     version,

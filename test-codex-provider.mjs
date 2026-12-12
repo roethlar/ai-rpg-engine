@@ -967,6 +967,56 @@ async function testAccountFiles(m) {
   }
 }
 
+// hst-8: the CLI loads <Codex home>/.env into its environment past the
+// provider's filter (shown with a synthetic variable), so its presence refuses
+// the provider before any CLI run. The file is never opened.
+async function testDotenv(m) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-dotenv-'));
+  try {
+    const codexHome = path.join(root, 'codex-home');
+    const home = path.join(root, 'home');
+    fs.mkdirSync(codexHome);
+    fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
+    const env = { ...SERVER_ENV, HOME: home, CODEX_HOME: codexHome };
+    const refused = error => error.code === 'CODEX_HOME_DOTENV' && !error.transient && !error.message.includes('PRIVATE');
+    const dotenv = path.join(codexHome, '.env');
+    fs.writeFileSync(dotenv, 'OPENAI_API_KEY=PRIVATE_SYNTHETIC_KEY\n');
+    m.resetCodexToolChecks();
+    const cli = fakeCli();
+    await assert.rejects(m.callCodex({ prompt: 'x', env, runner: cli.runner }), refused,
+      'A .env in the Codex home refuses the provider');
+    assert.strictEqual(cli.calls.length, 0, 'before any CLI run');
+    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+      fs.chmodSync(dotenv, 0o000);
+      await assert.rejects(m.callCodex({ prompt: 'x', env, runner: cli.runner }), refused,
+        'An unreadable .env still refuses: presence decides, the file is never opened');
+      fs.chmodSync(dotenv, 0o644);
+    }
+    const status = await m.getCodexStatus({ env, runner: cli.runner });
+    assert.deepStrictEqual(status, { installed: false, signedIn: false, authMethod: '', version: '', toolChecks: [], dotenv: true });
+    assert.strictEqual(cli.calls.length, 0, 'The status row runs no CLI either');
+    const { codexStatusText } = await import('./admin/model-registry.js');
+    assert.deepStrictEqual(codexStatusText(status), {
+      message: 'Codex is unavailable: its home holds a .env file, which the CLI would load into its environment.',
+      ok: false
+    });
+
+    fs.rmSync(dotenv);
+    fs.mkdirSync(dotenv);
+    assert.strictEqual(await m.callCodex({ prompt: 'x', env, runner: cli.runner }), 'HERON-C1',
+      'A folder named .env is not loaded by the CLI and does not refuse');
+    fs.rmSync(dotenv, { recursive: true });
+
+    const { CODEX_HOME: _unused, ...defaultHome } = env;
+    fs.writeFileSync(path.join(home, '.codex', '.env'), 'OPENAI_BASE_URL=http://PRIVATE.invalid\n');
+    await assert.rejects(m.callCodex({ prompt: 'x', env: defaultHome, runner: cli.runner }), refused,
+      'Without CODEX_HOME the default $HOME/.codex is checked');
+  } finally {
+    m.resetCodexToolChecks();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 async function testStatus(m) {
   m.resetCodexToolChecks();
   const cli = fakeCli();
@@ -1012,7 +1062,7 @@ async function testStatus(m) {
     models: [],
     manualEntry: true,
     status: {
-      installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
+      installed: true, dotenv: false, signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
       toolChecks: [{ requestedModel: 'default', model: 'fake-sol', passed: true }],
       accountFiles: { agentsMd: true, agentsOverrideMd: false, skills: 2 }
     }
@@ -1040,4 +1090,5 @@ export async function runCodexProviderTests({ AIClient, isTransientAiError }) {
   await testAiClientEndToEnd(m, { AIClient, isTransientAiError });
   await testStatus(m);
   await testAccountFiles(m);
+  await testDotenv(m);
 }

@@ -1,0 +1,76 @@
+# hst-8: The native CLI loads the Codex home's `.env` past the provider's environment filter
+
+**Severity**: HIGH — a credential or endpoint variable there (`OPENAI_API_KEY`, `OPENAI_BASE_URL`,
+`OPENAI_PROJECT` …) reaches the CLI although the provider passes it only four variables, which
+undoes the plan's explicit-environment, subscription-only rule.
+
+**Status**: Fixed (not re-reviewed)
+
+**Branch**: `master` (one finding per commit)
+
+**Commit**: the `fix:` commit that adds this record
+
+## Evidence
+
+At reviewed SHA `e6360a1783d7f9b1829f96e50e01f1251c527951`, `codexChildEnv` filters the spawn
+environment, but the native CLI's start-up `load_dotenv` (`codex-rs/arg0/src/lib.rs`, at
+`rust-v0.174.0` and `rust-v0.165.0`) reads `<Codex home>/.env` and `set_var`s every name that does
+not start with `CODEX_`. Nothing skips it, and `set_var` overrides what the parent set. The
+README said provider variables never reach the CLI.
+
+## Predicted observable failure
+
+A `.env` in the Codex home supplies variables the provider never passed.
+
+Reproduced on 0.174.0, no model: a scratch Codex home's `.env` defined only
+`K3_SYNTHETIC_KEY=k3-synthetic-marker-value`, and a loopback custom provider read its key from that
+variable (`env_key`). The spawn environment held only `HOME`, `PATH`, `LANG` and `CODEX_HOME`, yet
+the stub received exactly the synthetic marker as the bearer value. Without the `.env` the CLI
+reported "Missing environment variable: `K3_SYNTHETIC_KEY`." The owner's own `~/.codex/.env` does
+not exist; only existence was checked.
+
+## What
+
+A second path into the CLI's environment that the provider's filter cannot reach.
+
+## Approach
+
+Following Codex's suggestion, the provider fails closed on the file's presence and never opens it.
+`codexHomeHasDotenv` checks `<Codex home>/.env` (`CODEX_HOME`, else `$HOME/.codex`) for a file.
+`callCodex` raises `CODEX_HOME_DOTENV` (non-transient) before the first CLI run. The status row runs
+no CLI either and carries `dotenv: true`, and the Codex row says "Codex is unavailable: its home
+holds a .env file, which the CLI would load into its environment." The README now says so instead
+of promising four variables.
+
+This refuses the provider in one configuration, as the sign-in rule does. It enforces the
+explicit-environment, subscription-only rule the plan already holds. It applies under both answers
+to the open Codex-home question: with a dedicated home the operator keeps none there; on the
+owner's own home, Codex turns would stop while one exists (none does today).
+
+## Files changed
+
+- `codex-provider.js` — `codexHomeHasDotenv`, the refusal in `callCodex`, the status short-circuit.
+- `model-catalog.js` — `dotenv` in the safe status.
+- `admin/model-registry.js` — the Codex row's text.
+- `test-codex-provider.mjs` — `testDotenv`; `test.js` — the status expectation.
+- `README.md` — the Codex section.
+
+## Guard proof
+
+Each of these fails `testDotenv`, and each was restored:
+- generation ignoring the `.env`;
+- the status row running the CLI despite it;
+- the admin text ignoring it;
+- detection opening the file (the test makes the `.env` unreadable, and it must still refuse).
+
+## Known gaps
+
+- The `.env`'s contents are unknown by design. A harmless one refuses the provider too; move it out
+  of the Codex home.
+- `/etc/environment`-style or service-manager variables are the operator's. The provider passes
+  none of them through.
+
+## Reviewer comments
+
+Reviewer: codex / gpt-6.2-astra / xhigh / not stated — as in `hst-6`. Codex's finding K3. Its
+suggested fail-closed check, without reading the file, was adopted.

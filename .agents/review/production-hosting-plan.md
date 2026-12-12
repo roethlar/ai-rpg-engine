@@ -1267,3 +1267,20 @@ on 0.174.0 with stub runs and synthetic markers, never the owner's real
   - **Guard proof:** six mutations fail the tests, a size-and-time
     fingerprint among them. On the real CLI, `--strict-config` accepts the
     pin.
+- **hst-8 (K3, HIGH), admitted, fixed.**
+  - **The finding:** at start-up the native CLI loads `<Codex home>/.env`,
+    `set_var`ing every name not starting with `CODEX_` (`arg0`, both tags).
+  - **Reproduced** on 0.174.0, no model: a variable defined only in a
+    scratch home's `.env` (a synthetic key, read through a loopback custom
+    provider's `env_key`) reached the stub as the bearer value, although the
+    spawn environment lacked it.
+  - **Fix** (Codex's suggestion): the provider refuses before the first CLI
+    run while the Codex home holds a `.env`, judged by presence and never
+    opened. The status row runs no CLI, `/admin` says why, and the README no
+    longer promises four variables.
+  - **Scope:** this enforces the plan's explicit-environment,
+    subscription-only rule. It holds under both answers to the open
+    Codex-home question; the owner's `~/.codex/.env` does not exist today
+    (existence only).
+  - **Guard proof:** four mutations fail the tests, one of which opens the
+    file.

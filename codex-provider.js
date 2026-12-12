@@ -791,6 +791,25 @@ export async function inspectCodexAccountFiles(childEnv) {
   };
 }
 
+/**
+ * hst-8: the native CLI loads `<Codex home>/.env` into its own environment at
+ * start-up, past the provider's filter (every name not starting with CODEX_,
+ * OPENAI_API_KEY and OPENAI_BASE_URL included; arg0 at rust-v0.174.0 and
+ * 0.165.0). Presence alone decides, so the file is never opened.
+ */
+export async function codexHomeHasDotenv(childEnv) {
+  const codexHome = codexHomeDir(childEnv);
+  return codexHome ? isFile(path.join(codexHome, '.env')) : false;
+}
+
+async function requireNoDotenv(childEnv) {
+  if (await codexHomeHasDotenv(childEnv)) {
+    throw providerError('Codex is unavailable: its home holds a .env file, which the CLI would load into its environment.', {
+      code: 'CODEX_HOME_DOTENV'
+    });
+  }
+}
+
 /** "the account's AGENTS.md and 2 installed skills", or '' when none is present. */
 export function describeCodexAccountFiles(files) {
   const parts = [];
@@ -851,6 +870,7 @@ export async function callCodex({
   const executable = resolveCodexExecutable(env);
   const childEnv = codexChildEnv(env);
   const deadline = Date.now() + codexTimeoutMs(env);
+  await requireNoDotenv(childEnv);
   const cwd = await mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-'));
   const run = makeRunner({ runner, executable, childEnv, cwd, deadline });
 
@@ -906,6 +926,8 @@ export async function getCodexStatus({
     return unavailable;
   }
   const childEnv = codexChildEnv(env);
+  // No CLI run at all while the Codex home holds a .env (hst-8).
+  if (await codexHomeHasDotenv(childEnv)) return { ...unavailable, dotenv: true };
   let cwd;
   let version = '';
   try {

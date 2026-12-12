@@ -2249,7 +2249,7 @@ async function testModelCatalogs() {
       models: [],
       manualEntry: true,
       status: {
-        installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
+        installed: true, dotenv: false, signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
         toolChecks: [{ requestedModel: 'default', model: 'gpt-6.2-sol', passed: true }],
         accountFiles: { agentsMd: false, agentsOverrideMd: false, skills: 0 }
       }

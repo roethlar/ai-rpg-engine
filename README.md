@@ -97,7 +97,10 @@ Code does not expose a documented machine-readable account model catalog.
 with ChatGPT (`codex login`), then set `AI_PROVIDER=codex` or assign a `codex` model in `/admin`.
 `codex login status` must say "Logged in using ChatGPT": an API-key sign-in, or none, is refused,
 and `OPENAI_API_KEY`, `CODEX_API_KEY` and other provider variables never reach the CLI (it gets only
-`HOME`, `PATH`, `LANG` and, when set, `CODEX_HOME`). If the CLI refuses one of the provider's
+`HOME`, `PATH`, `LANG` and, when set, `CODEX_HOME`). The CLI would load a `.env` file in its Codex
+home into its own environment past that filter (every name not starting with `CODEX_`, so
+`OPENAI_API_KEY` and `OPENAI_BASE_URL` included). The provider therefore refuses to run while the
+Codex home holds one, judging by presence alone without opening it. If the CLI refuses one of the provider's
 switches (a version without that feature, say), sign-in cannot be read and the provider reports
 "Codex rejected the provider's configuration" instead; signing in again does not fix that, a
 different CLI version or provider configuration does. Leave `AI_MODEL` blank or `default` for the
