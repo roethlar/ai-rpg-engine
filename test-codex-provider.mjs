@@ -179,6 +179,7 @@ function fakeCli(overrides = {}) {
     const policy = argValue(args, 'forced_login_method') ? JSON.parse(argValue(args, 'forced_login_method'))
       : state.hiddenForcedMethod;
     if (args[0] === 'login') {
+      if (state.afterLogin) state.afterLogin(call);
       return state.storedLogin && policy && policy !== state.storedLogin
         ? { exitCode: 1, stdout: '', stderr: 'Not logged in\n' }
         : state.login;
@@ -736,6 +737,16 @@ async function testSystemConfig(m) {
     }), error => error.code === 'SYSTEM_POLICY_CONFLICT', 'A policy change after the check is refused before anything runs under it');
     assert.deepStrictEqual([gap.checks.length, gap.generations.length], [policyChecks, 1],
       'No probe and no generation ran under the new policy');
+    fs.rmSync(systemFile);
+
+    // hst-38 (Codex's T2): the other side of the catalog request. A policy
+    // appearing after the session's own guard, before a cold catalog fetch,
+    // is refused before that authenticated request is sent.
+    m.resetCodexToolChecks();
+    const early = fakeCli({ systemConfig: systemFile, afterLogin: () => fs.writeFileSync(systemFile, 'forced_chatgpt_workspace_id = "ws-other"\n') });
+    await assert.rejects(m.callCodex({ prompt: 'x', model: 'fake-sol', env: gapEnv, runner: early.runner, ...options }),
+      error => error.code === 'SYSTEM_POLICY_CONFLICT', 'A policy appearing before the catalog fetch is refused');
+    assert.deepStrictEqual(early.calls.map(call => call.args[0]), ['--version', 'login'], 'before the catalog request is sent');
     fs.rmSync(systemFile);
 
     // hst-32 (Codex's P1): the guard reads the bytes the check is keyed to. A

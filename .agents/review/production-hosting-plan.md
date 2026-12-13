@@ -1950,3 +1950,6 @@ not acceptable.
     after the final skill scan, so a policy change during that scan ends the
     call before the generation. The fixture changes the system file
     mid-scan and asserts no generation; it fails without the comparison.
+  - **hst-38 (T2, HIGH), admitted, fixed.** The guard before the catalog
+    request is restored, and the one after it (hst-32) kept. Each side has a
+    test that fails without its guard.

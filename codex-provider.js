@@ -1243,6 +1243,10 @@ async function openCodexSession({ env, runner, logger, systemConfigFiles, adminS
     // (ensureCodexToolCheck), so a changed policy is refused before any probe
     // or generation runs under it.
     const check = async model => {
+      // hst-38 (Codex's T2): also before the catalog request, which a cold
+      // check sends with the account's credential; ensureCodexToolCheck
+      // checks again after it, on the bytes the probe is keyed to (hst-32).
+      await requireNoSystemPolicyConflict(systemConfigFiles);
       return ensureCodexToolCheck({
         executable,
         childEnv,

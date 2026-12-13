@@ -13,6 +13,7 @@ owner list are in `.agents/review/production-hosting-plan.md`, Review.
 | ID | Severity | Impact (one line) | Status | Branch | Reviewer |
 |---|---|---|---|---|---|
 | hst-37 | HIGH | The final skill scan sat between the last policy fingerprint and the generation | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.3-astra/max |
+| hst-38 | HIGH | A cold authenticated catalog request could come before the moved policy guard | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.3-astra/max |
 
 ## Codereview — Codex's fourth confirmation (2026-12-13)
 
