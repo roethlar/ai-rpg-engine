@@ -1680,3 +1680,20 @@ the Claude Code provider shares. It found two defects, triaged by the implementi
   `~/.agents/skills`. So neither hst-22 nor the over-budget case arises
   there today, and the `.env` refusal does not apply. The orchestrating
   session has asked the owner whether to accept both.
+
+### Codex's third confirmation, 2026-12-12
+
+Codex (`gpt-6.2-astra`, xhigh) ran `codereview`'s confirmation, read-only,
+over `ae367b4..c4ecc9f`, 23:45:33–23:54:01 UTC. The orchestrating session
+dispatched it. It ran neither the suite nor `codex`; its citations are pinned
+to `rust-v0.165.0`. Verdict: not acceptable.
+
+- **Closed:** hst-21, hst-8 (the unset home), hst-23, hst-24, hst-25; hst-18,
+  though its test no longer caught removal (N6, hst-31).
+- **Parity judgments:** upheld for hst-11 and hst-15; disputed for hst-7,
+  hst-10, hst-16, hst-17, hst-20 and the residual halves of hst-8 and hst-18
+  (answered below).
+- **New findings N1–N6 (hst-26 to hst-31)**, triaged by the implementing
+  agent against the code and the 0.165.0 source:
+  - **hst-31 (N6, LOW), admitted, fixed.** The hidden-folder test now also
+    asserts a complete scan and no omission; it fails with the skip removed.

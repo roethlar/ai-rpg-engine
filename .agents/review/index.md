@@ -3,6 +3,17 @@
 Current workflow: see the 2026-07-26 cross-harness review decision in `.agents/decisions.md`.
 Per-finding detail: see `.agents/review/findings/<id>.md`.
 
+## Codereview — Codex's third confirmation (2026-12-12)
+
+Codex (`gpt-6.2-astra`, xhigh) over `ae367b4..c4ecc9f`: not acceptable. It closed hst-21, hst-8, hst-23, hst-24 and hst-25,
+and hst-18 with its test no longer catching removal (N6). It disputed the parity judgments for hst-7, hst-10, hst-16,
+hst-17, hst-20 and the residual halves of hst-8 and hst-18, upheld hst-11 and hst-15, and raised N1–N6 (hst-26 to hst-31).
+Provenance, dispositions and the owner list are in `.agents/review/production-hosting-plan.md`, Review.
+
+| ID | Severity | Impact (one line) | Status | Branch | Reviewer |
+|---|---|---|---|---|---|
+| hst-31 | LOW | The hidden-folder test no longer caught the skip's removal | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
+
 ## Codereview — Fable's review of H7's application (2026-12-12)
 
 Fable (`claude-fable-5-2`) over `ae367b4..e698eba`: two findings. It confirmed that hst-21, hst-18 (hidden-folder

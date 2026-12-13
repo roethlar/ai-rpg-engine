@@ -1420,8 +1420,12 @@ async function testHiddenSkillFolders(m) {
     const visible = path.join(skills, 'lore', 'SKILL.md');
     fs.writeFileSync(visible, '---\nname: lore\ndescription: d\n---\nPRIVATE_SKILL_BODY_lore\n');
     const env = { ...SERVER_ENV, HOME: path.join(root, 'home'), CODEX_HOME: codexHome };
-    assert.deepStrictEqual((await m.listCodexSkillFiles(env, '')).paths, [fs.realpathSync(visible)],
-      'The skill after a hidden folder of 50,001 entries is found, and nothing inside that folder is');
+    const listing = await m.listCodexSkillFiles(env, '');
+    // hst-31 (Codex's N6): since the walk is breadth-first, `lore` is found
+    // before the hidden folder either way; what the skip prevents is the
+    // hidden folder's 50,001 entries ending the scan, so assert that too.
+    assert.deepStrictEqual([listing.paths, listing.truncated, m.fitCodexSkills(listing).omitted], [[fs.realpathSync(visible)], 0, 0],
+      'The skill after a hidden folder of 50,001 entries is found, nothing inside that folder is, and the scan is complete');
     m.resetCodexToolChecks();
     const cli = fakeCli();
     assert.strictEqual(await m.callCodex({
