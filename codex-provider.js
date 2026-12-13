@@ -836,8 +836,10 @@ export async function codexConfigFingerprint(childEnv, systemConfigFiles = SYSTE
 
 // hst-34 (Codex's P3): the CLI renews its signed cache with a new cached_at,
 // expires_at and signature even when the policy is unchanged (0.165.0
-// cloud-config/src/cache.rs). The policy and the account it belongs to
-// decide; data that is not that shape is compared byte for byte.
+// cloud-config/src/cache.rs). For a cache of the shape the CLI accepts, the
+// policy and the account it belongs to decide. hst-42 (Codex's T6): anything
+// else, including a missing signature or an invalid time, which the CLI
+// rejects, is compared byte for byte.
 function cloudBundleDigest(bytes) {
   let file;
   try {
@@ -845,10 +847,27 @@ function cloudBundleDigest(bytes) {
   } catch (error) {
     return `malformed:${sha256(bytes)}`;
   }
-  const payload = file?.signed_payload;
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return `malformed:${sha256(bytes)}`;
-  const { cached_at: _cachedAt, expires_at: _expiresAt, ...policy } = payload;
+  if (!isCloudCacheShape(file)) return `malformed:${sha256(bytes)}`;
+  const { cached_at: _cachedAt, expires_at: _expiresAt, ...policy } = file.signed_payload;
   return `policy:${sha256(Buffer.from(canonicalJson(policy)))}`;
+}
+
+const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const isTime = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(value)
+  && !Number.isNaN(Date.parse(value));
+const isFragments = value => Array.isArray(value)
+  && value.every(fragment => isObject(fragment) && ['id', 'name', 'contents'].every(key => typeof fragment[key] === 'string'));
+
+// The fields 0.165.0's CloudConfigBundleCacheFile requires, with their types.
+function isCloudCacheShape(file) {
+  const payload = file?.signed_payload;
+  return isObject(file) && typeof file.signature === 'string' && isObject(payload)
+    && Number.isInteger(payload.version) && payload.version >= 0
+    && isTime(payload.cached_at) && isTime(payload.expires_at)
+    && ['chatgpt_user_id', 'account_id'].every(key => payload[key] === null || payload[key] === undefined || typeof payload[key] === 'string')
+    && isObject(payload.bundle)
+    && isObject(payload.bundle.config_toml) && isFragments(payload.bundle.config_toml.enterprise_managed)
+    && isObject(payload.bundle.requirements_toml) && isFragments(payload.bundle.requirements_toml.enterprise_managed);
 }
 
 function canonicalJson(value) {

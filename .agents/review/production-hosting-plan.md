@@ -1966,3 +1966,8 @@ not acceptable.
     fully guarded check when the cloud cache first appears during its
     probe. A renewal needs none, and a change to an existing cache still
     fails. Each limit fails its test when undone.
+  - **hst-42 (T6, LOW), admitted, fixed.** The cloud cache is checked
+    against the shape 0.165.0 requires before its policy is normalised, and
+    anything else is compared byte for byte. The fixtures now use realistic
+    times, signatures and fragments, and a lost signature or an invalid time
+    is a change; the test fails without the check.

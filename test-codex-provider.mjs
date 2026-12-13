@@ -804,34 +804,39 @@ async function testSystemConfig(m) {
     fs.rmSync(systemFile);
 
     // hst-34 (Codex's P3): the CLI renewing its signed cache (new times and
-    // signature, same policy) is no change; a different policy is.
+    // signature, same policy) is no change; a different policy is. hst-42
+    // (Codex's T6): realistic caches, and a cache the CLI would reject (no
+    // signature, an invalid time) is compared byte for byte, so turning into
+    // one is a change too.
     const cacheFile = path.join(codexHome, 'cloud-config-bundle-cache.json');
-    const cache = (cachedAt, signature, bundle) => JSON.stringify({
-      signed_payload: { version: 1, cached_at: cachedAt, expires_at: `${cachedAt}+1h`, chatgpt_user_id: 'user-synthetic', account_id: 'account-synthetic', bundle },
-      signature
-    });
-    fs.writeFileSync(cacheFile, cache('t1', 'sig-1', { requirements: 'allowed_login_methods = ["chatgpt"]' }));
-    const renewal = fakeCli();
-    renewal.generation = () => {
-      fs.writeFileSync(cacheFile, cache('t2', 'sig-2', { requirements: 'allowed_login_methods = ["chatgpt"]' }));
-      return { exitCode: 0, stdout: stream('success.jsonl'), stderr: '' };
+    const policy = ['allowed_login_methods = ["chatgpt"]'];
+    const cacheChangeDuring = write => {
+      const cli = fakeCli();
+      cli.generation = () => {
+        fs.writeFileSync(cacheFile, write());
+        return { exitCode: 0, stdout: stream('success.jsonl'), stderr: '' };
+      };
+      return m.callCodex({ prompt: 'x', model: 'fake-sol', env: managedEnv, runner: cli.runner, ...options });
     };
-    assert.strictEqual(await m.callCodex({ prompt: 'x', model: 'fake-sol', env: managedEnv, runner: renewal.runner, ...options }), 'HERON-C1',
-      'A renewal that changes only its times and signature keeps the reply');
-    const policyChange = fakeCli();
-    policyChange.generation = () => {
-      fs.writeFileSync(cacheFile, cache('t3', 'sig-3', { requirements: 'forced_chatgpt_workspace_id = "ws-synthetic"' }));
-      return { exitCode: 0, stdout: stream('success.jsonl'), stderr: '' };
-    };
-    await assert.rejects(m.callCodex({ prompt: 'x', model: 'fake-sol', env: managedEnv, runner: policyChange.runner, ...options }),
+    const startCache = () => fs.writeFileSync(cacheFile, cloudCache({ requirements: policy }));
+    startCache();
+    assert.strictEqual(await cacheChangeDuring(() => cloudCache({
+      cachedAt: '2026-12-13T02:00:01.000000Z', expiresAt: '2026-12-13T03:00:01.000000Z', signature: 'c2lnbmF0dXJlLTI=', requirements: policy
+    })), 'HERON-C1', 'A renewal that changes only its times and signature keeps the reply');
+    startCache();
+    await assert.rejects(cacheChangeDuring(() => cloudCache({ requirements: ['forced_chatgpt_workspace_id = "ws-synthetic"'] })),
       error => error.code === 'CONFIG_CHANGED', 'A different cloud policy during the call is a change');
-    const malformed = fakeCli();
-    malformed.generation = () => {
-      fs.writeFileSync(cacheFile, 'not json');
-      return { exitCode: 0, stdout: stream('success.jsonl'), stderr: '' };
-    };
-    await assert.rejects(m.callCodex({ prompt: 'x', model: 'fake-sol', env: managedEnv, runner: malformed.runner, ...options }),
-      error => error.code === 'CONFIG_CHANGED', 'A cache turned malformed during the call is a change');
+    startCache();
+    await assert.rejects(cacheChangeDuring(() => 'not json'),
+      error => error.code === 'CONFIG_CHANGED', 'A cache turned into something other than JSON during the call is a change');
+    startCache();
+    await assert.rejects(cacheChangeDuring(() => {
+      const { signature: _signature, ...unsigned } = JSON.parse(cloudCache({ requirements: policy }));
+      return JSON.stringify(unsigned);
+    }), error => error.code === 'CONFIG_CHANGED', 'A cache that lost its signature during the call is a change');
+    startCache();
+    await assert.rejects(cacheChangeDuring(() => cloudCache({ cachedAt: 'not a time', requirements: policy })),
+      error => error.code === 'CONFIG_CHANGED', 'A cache whose time became invalid during the call is a change');
   } finally {
     m.resetCodexToolChecks();
     fs.rmSync(dir, { recursive: true, force: true });
