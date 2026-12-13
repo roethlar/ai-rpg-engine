@@ -305,6 +305,13 @@ async function testHelpers(m) {
   const { HOME: _unsetHome, ...noHome } = SERVER_ENV;
   assert.strictEqual(m.codexChildEnv(noHome).HOME, os.userInfo().homedir,
     "Without HOME the child gets the account's home, the one the CLI would fall back to (hst-8)");
+  // The case the CLI falls back on: HOME and CODEX_HOME both unset. The child
+  // and the provider's checks then use the account's own Codex home.
+  const { HOME: _noHome, CODEX_HOME: _noCodexHome, ...neither } = SERVER_ENV;
+  const neitherChild = m.codexChildEnv(neither);
+  assert.deepStrictEqual([neitherChild.HOME, neitherChild.CODEX_HOME, m.codexHomeDir(neitherChild)],
+    [os.userInfo().homedir, undefined, path.join(os.userInfo().homedir, '.codex')],
+    "With HOME and CODEX_HOME both unset, the checks look in the account's own ~/.codex, as the CLI does (hst-8)");
 
   assert.strictEqual(
     m.encodeTomlString('line one\nline "two" back\\slash\ttab café \u0001 \u007f'),

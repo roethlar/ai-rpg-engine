@@ -112,3 +112,16 @@ Kept, not removed: the `.env` refusal itself. Under H7 the provider uses the own
 so a `.env` there makes Codex unavailable until it moves. The refusal is not wrong by H7's own
 terms: H7 removes API-key and endpoint variables, and the CLI would load them from that file past
 the provider's filter. Without reading the file, refusing is the only way to keep that promise.
+
+## Corrected after Codex's third confirmation
+
+Codex closed the unset-home fix but noted that its assertion removed only `HOME`, leaving
+`CODEX_HOME` set, so it did not exercise the both-unset case end to end. A second assertion now
+removes both. The child then gets the account's home and no `CODEX_HOME`, and the provider's checks
+resolve the account's own `~/.codex`, as the CLI does. With the fallback limited to the case where
+`CODEX_HOME` is set, the new assertion fails: "With HOME and CODEX_HOME both unset, the checks look in
+the account's own ~/.codex, as the CLI does (hst-8)".
+
+The late-`.env` residual was disputed. Codex is right that the Claude Code provider has no equivalent:
+Claude Code reads no account-home `.env`. It is a Codex-specific interval, now on the plan's owner
+list (hst-29).

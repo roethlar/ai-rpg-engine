@@ -1738,3 +1738,7 @@ to `rust-v0.165.0`. Verdict: not acceptable.
     `/admin` as a folder too large to scan in full, not as a skill that
     escaped. The over-budget case keeps its own line. Both texts fail their
     tests when the split is undone.
+  - **hst-8, corrected (Codex).** A second assertion exercises `HOME` and
+    `CODEX_HOME` both unset; it fails when the fallback needs `CODEX_HOME`.
+    Its late-`.env` residual is Codex-specific, not shared, and is on the
+    owner list (hst-29).
