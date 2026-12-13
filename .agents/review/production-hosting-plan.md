@@ -1732,3 +1732,9 @@ to `rust-v0.165.0`. Verdict: not acceptable.
     the owner list: its false refusals, and the race in which a policy
     changes after the last check and `exec` removes the owner's stored
     sign-in.
+  - **hst-23, corrected (Codex).** The coverage claim is narrowed: the CLI
+    deduplicates folders and caps them at 2,000, and the provider does
+    neither. A scan that stops early is now named in the log and in
+    `/admin` as a folder too large to scan in full, not as a skill that
+    escaped. The over-budget case keeps its own line. Both texts fail their
+    tests when the split is undone.

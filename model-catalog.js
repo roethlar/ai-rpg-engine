@@ -154,7 +154,8 @@ function safeCodexStatus(raw) {
       agentsMd: raw?.accountFiles?.agentsMd === true,
       agentsOverrideMd: raw?.accountFiles?.agentsOverrideMd === true,
       skills,
-      skillsNotKeptOut: count(raw?.accountFiles?.skillsNotKeptOut)
+      skillsNotKeptOut: count(raw?.accountFiles?.skillsNotKeptOut),
+      skillsScanIncomplete: count(raw?.accountFiles?.skillsScanIncomplete)
     }
   };
 }

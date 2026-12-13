@@ -1250,7 +1250,7 @@ async function testAccountFiles(m) {
     fs.mkdirSync(codexHome, { recursive: true });
     fs.mkdirSync(home, { recursive: true });
     const env = { HOME: home, PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', CODEX_HOME: codexHome };
-    const none = { agentsMd: false, agentsOverrideMd: false, skills: 0, skillsNotKeptOut: 0 };
+    const none = { agentsMd: false, agentsOverrideMd: false, skills: 0, skillsNotKeptOut: 0, skillsScanIncomplete: 0 };
     assert.deepStrictEqual(await m.inspectCodexAccountFiles(env), none);
     assert.deepStrictEqual(await m.inspectCodexAccountFiles({}), none, 'No home, nothing to find');
     assert.strictEqual(m.describeCodexAccountFiles(none), '');
@@ -1263,9 +1263,9 @@ async function testAccountFiles(m) {
     skill(path.join(home, '.agents', 'skills'), 'three');
     const adminSkills = path.join(root, 'admin-skills');
     skill(adminSkills, 'four');
-    assert.deepStrictEqual(await m.inspectCodexAccountFiles(env, adminSkills), { agentsMd: true, agentsOverrideMd: false, skills: 4, skillsNotKeptOut: 0 },
+    assert.deepStrictEqual(await m.inspectCodexAccountFiles(env, adminSkills), { agentsMd: true, agentsOverrideMd: false, skills: 4, skillsNotKeptOut: 0, skillsScanIncomplete: 0 },
       'AGENTS.md and the skills under the Codex home, ~/.agents/skills and the admin root count; bundled .system skills do not');
-    assert.deepStrictEqual(await m.inspectCodexAccountFiles(env), { agentsMd: true, agentsOverrideMd: false, skills: 3, skillsNotKeptOut: 0 });
+    assert.deepStrictEqual(await m.inspectCodexAccountFiles(env), { agentsMd: true, agentsOverrideMd: false, skills: 3, skillsNotKeptOut: 0, skillsScanIncomplete: 0 });
     assert.strictEqual(m.describeCodexAccountFiles(await m.inspectCodexAccountFiles(env)), "the account's AGENTS.md",
       'Skills no longer reach the model (hst-9), so the notice names only the instructions');
     fs.writeFileSync(path.join(codexHome, 'AGENTS.override.md'), 'PRIVATE_OVERRIDE');
@@ -1274,12 +1274,12 @@ async function testAccountFiles(m) {
     const { CODEX_HOME: _unused, ...noCodexHome } = env;
     fs.mkdirSync(path.join(home, '.codex'));
     fs.writeFileSync(path.join(home, '.codex', 'AGENTS.override.md'), 'PRIVATE_OVERRIDE');
-    assert.deepStrictEqual(await m.inspectCodexAccountFiles(noCodexHome), { agentsMd: false, agentsOverrideMd: true, skills: 1, skillsNotKeptOut: 0 },
+    assert.deepStrictEqual(await m.inspectCodexAccountFiles(noCodexHome), { agentsMd: false, agentsOverrideMd: true, skills: 1, skillsNotKeptOut: 0, skillsScanIncomplete: 0 },
       'Without CODEX_HOME the CLI default, $HOME/.codex, is inspected');
     if (process.platform !== 'win32' && process.getuid?.() !== 0) {
       fs.chmodSync(path.join(codexHome, 'AGENTS.md'), 0o000);
       fs.chmodSync(path.join(codexHome, 'skills', 'one', 'SKILL.md'), 0o000);
-      assert.deepStrictEqual(await m.inspectCodexAccountFiles(env), { agentsMd: true, agentsOverrideMd: true, skills: 3, skillsNotKeptOut: 0 },
+      assert.deepStrictEqual(await m.inspectCodexAccountFiles(env), { agentsMd: true, agentsOverrideMd: true, skills: 3, skillsNotKeptOut: 0, skillsScanIncomplete: 0 },
         'Unreadable files are still found: only names and types are looked at, never contents');
       fs.chmodSync(path.join(codexHome, 'AGENTS.md'), 0o644);
       fs.chmodSync(path.join(codexHome, 'skills', 'one', 'SKILL.md'), 0o644);
@@ -1297,7 +1297,7 @@ async function testAccountFiles(m) {
     ]);
     assert.strictEqual(lines.join('').includes('PRIVATE'), false, 'The log names files, never their contents');
     const status = await m.getCodexStatus({ env, runner: cli.runner });
-    assert.deepStrictEqual(status.accountFiles, { agentsMd: true, agentsOverrideMd: true, skills: 3, skillsNotKeptOut: 0 });
+    assert.deepStrictEqual(status.accountFiles, { agentsMd: true, agentsOverrideMd: true, skills: 3, skillsNotKeptOut: 0, skillsScanIncomplete: 0 });
 
     const quiet = [];
     await m.callCodex({ prompt: 'x', env: { ...env, HOME: path.join(root, 'empty-home'), CODEX_HOME: path.join(root, 'empty-codex') },
@@ -1578,7 +1578,7 @@ async function testLargeSkillTrees(m) {
     assert.deepStrictEqual([wide.paths, wide.count, m.fitCodexSkills(wide).omitted], [[wideLore], 2, 1],
       'A skill beside a tree of 50,001 entries is found, and the stopped scan counts as one not kept out');
     assert.deepStrictEqual(await m.inspectCodexAccountFiles(wideEnv, ''),
-      { agentsMd: false, agentsOverrideMd: false, skills: 2, skillsNotKeptOut: 1 });
+      { agentsMd: false, agentsOverrideMd: false, skills: 2, skillsNotKeptOut: 1, skillsScanIncomplete: 1 });
     m.resetCodexToolChecks();
     const cli = fakeCli();
     const lines = [];
@@ -1589,8 +1589,13 @@ async function testLargeSkillTrees(m) {
     assert.strictEqual(JSON.stringify(cli.generations[0].request).includes('PRIVATE_SKILL_BODY'), false,
       'and naming the skill brings in no SKILL.md');
     assert.deepStrictEqual(lines, [
-      '[Codex] 1 installed skill could not be turned off for this call (too many to list); a player naming one would bring its text into the turn.'
-    ]);
+      '[Codex] 1 skills folder was too large to scan in full for this call; a skill in the unscanned part could not be turned off.'
+    ], 'A stopped scan is named as such, not as a skill that escaped');
+    const { codexStatusText } = await import('./admin/model-registry.js');
+    assert.match(codexStatusText({
+      installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
+      accountFiles: { agentsMd: false, agentsOverrideMd: false, skills: 2, skillsNotKeptOut: 1, skillsScanIncomplete: 1 }
+    }).message, / · 1 installed skill is kept out of game turns · 1 skills folder was too large to scan in full; a skill there may not be kept out$/);
   } finally {
     m.resetCodexToolChecks();
     fs.rmSync(root, { recursive: true, force: true });
@@ -1664,7 +1669,7 @@ async function testSkillArgumentBudget(m) {
     assert.ok(fitted.omitted > 0 && fitted.omitted < 1600);
     assert.deepStrictEqual(fitted, m.fitCodexSkills(listed), 'The fit is deterministic');
     assert.deepStrictEqual(lines, [
-      `[Codex] ${fitted.omitted} installed skills could not be turned off for this call (too many to list); a player naming one would bring its text into the turn.`
+      `[Codex] ${fitted.omitted} installed skills could not be turned off for this call (too many for one command-line argument); a player naming one would bring its text into the turn.`
     ]);
     const status = await m.getCodexStatus({ env, runner: cli.runner, adminSkillsRoot: '' });
     assert.deepStrictEqual([status.accountFiles.skills, status.accountFiles.skillsNotKeptOut], [1600, fitted.omitted]);
@@ -1768,7 +1773,7 @@ async function testStatus(m) {
     authMethod: 'chatgpt',
     version: '0.174.0',
     toolChecks: [{ requestedModel: 'default', model: 'fake-sol', passed: true, version: '0.174.0' }],
-    accountFiles: { agentsMd: false, agentsOverrideMd: false, skills: 0, skillsNotKeptOut: 0 }
+    accountFiles: { agentsMd: false, agentsOverrideMd: false, skills: 0, skillsNotKeptOut: 0, skillsScanIncomplete: 0 }
   });
   const apiKey = await m.getCodexStatus({
     env: SERVER_ENV,
@@ -1797,7 +1802,7 @@ async function testStatus(m) {
     status: {
       installed: true, dotenv: false, policyConflicts: [], signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
       toolChecks: [{ requestedModel: 'default', model: 'fake-sol', passed: true }],
-      accountFiles: { agentsMd: true, agentsOverrideMd: false, skills: 2, skillsNotKeptOut: 0 }
+      accountFiles: { agentsMd: true, agentsOverrideMd: false, skills: 2, skillsNotKeptOut: 0, skillsScanIncomplete: 0 }
     }
   }, 'The admin status row carries only safe fields');
   const forged = await listModels('codex', {

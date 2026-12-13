@@ -148,10 +148,11 @@ names the file (never its contents) on the Codex row in `/admin` and in one serv
 Codex call. Installed skills are kept out: the provider turns off the skills list, the CLI's bundled
 skills, and each skill found in the Codex home, in `~/.agents/skills` and in the system's admin
 skills, one by one by path. It searches as the CLI does: to the same depth, never inside hidden
-folders, and a skills folder too large to search counts as one skill not kept out. Without that, a
+folders; a skills folder too large to search in full is named as such. Without that, a
 player's text naming a skill as `$name` would bring the skill's whole `SKILL.md` into the turn. The
 list travels as one command-line argument, which Linux caps at 128 KiB, so only as many skills as
-fit (about 120 KB of paths) are turned off. `/admin` and the server log name how many could not be.
+fit (about 120 KB of paths) are turned off. `/admin` and the server log name how many could not be,
+and any skills folder too large to scan in full.
 Keep the number of installed skills modest: the list is fitted on every turn, and fitting slows
 down near that cap.
 

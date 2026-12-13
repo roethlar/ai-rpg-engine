@@ -39,10 +39,19 @@ The CLI's walk (`exec-server/src/local_file_system.rs`, `sync_walk`, the same at
 
 The provider's scan now walks the same way: breadth-first, names sorted, to depth 6, with its
 larger allowance of 50,000 entries. Hidden entries do not count toward it, though the CLI counts
-them. So the provider reaches every entry the CLI reads, before its allowance ends. If the allowance
-does run out, the root counts as one more skill that could not be kept out, through the existing
-count: `/admin` shows it, and the server log names it on every call. The log line's reason now reads
-"(too many to list)", as `/admin` does. Nothing is refused.
+them. If the allowance does run out, the root counts as one more skill that could not be kept out,
+through the existing count, and `/admin` and the server log show it. Nothing is refused.
+
+**Corrected after Codex's third confirmation.** Codex found the coverage claim too strong:
+"reaches every entry the CLI reads". The CLI also visits each folder identity once (symlinks
+resolved) and reads at most 2,000 folders per root; the provider does neither. So for ordinary
+trees, the provider sees what the CLI sees and more. A symlink loop or duplicate can make it spend
+its allowance sooner, and that is reported, never silent. An exhausted root is an unknown remainder,
+not one skill known to escape. Since the correction commit, the server log and `/admin` name it so:
+"1 skills folder was too large to scan in full; a skill there may not be kept out". The
+over-budget case keeps its own line, "(too many for one command-line argument)". The count stays
+in the existing not-kept-out total. `fitCodexSkills` reports the folders as `incomplete`, and the
+status as `skillsScanIncomplete`.
 
 ## Files changed
 
@@ -78,3 +87,6 @@ Reviewer: claude / claude-fable-5-2 / effort not stated: `codereview` over `ae36
 2026-12-12 22:51–23:10 UTC, dispatched by the orchestrating session. It ran the suite and guard proofs in
 exports, but neither `codex` nor any live call. Its two suggestions were adopted: walk breadth-first and only
 to the CLI's depth, and report a stopped scan through the existing count.
+
+Codex's third confirmation (`ae367b4..c4ecc9f`) closed this for both reported trees and corrected the
+coverage claim and the wording, as recorded above.

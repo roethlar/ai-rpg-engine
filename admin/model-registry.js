@@ -299,9 +299,12 @@ export function codexStatusText(status) {
   const account = codexAccountFilesText(status.accountFiles);
   const skills = Number.isInteger(status.accountFiles?.skills) ? status.accountFiles.skills : 0;
   const notKeptOut = Number.isInteger(status.accountFiles?.skillsNotKeptOut) ? status.accountFiles.skillsNotKeptOut : 0;
+  const incomplete = Number.isInteger(status.accountFiles?.skillsScanIncomplete) ? status.accountFiles.skillsScanIncomplete : 0;
   const keptOut = skills - notKeptOut;
+  const overBudget = notKeptOut - incomplete;
   const skillsText = (keptOut > 0 ? ` · ${keptOut} installed skill${keptOut === 1 ? ' is' : 's are'} kept out of game turns` : '')
-    + (notKeptOut > 0 ? ` · ${notKeptOut} installed skill${notKeptOut === 1 ? '' : 's'} could not be kept out (too many to list)` : '');
+    + (overBudget > 0 ? ` · ${overBudget} installed skill${overBudget === 1 ? '' : 's'} could not be kept out (too many to list)` : '')
+    + (incomplete > 0 ? ` · ${incomplete} skills folder${incomplete === 1 ? ' was' : 's were'} too large to scan in full; a skill there may not be kept out` : '');
   return {
     message: `Signed in with ChatGPT${version}${tool}${account ? ` · every turn also sends the model ${account}` : ''}${skillsText}`,
     ok: failed.length === 0

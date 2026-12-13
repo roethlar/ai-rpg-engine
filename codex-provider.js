@@ -241,7 +241,10 @@ export function fitCodexSkills(skills, budget = SKILL_ARGUMENT_BUDGET) {
     }
     kept.push(...entry.paths);
   }
-  return { paths: [...new Set(kept)].sort(), omitted: omitted + (skills?.truncated ?? 0) };
+  // `incomplete`: how many of the omitted are folders whose scan stopped
+  // early (hst-23), an unknown remainder rather than one known skill.
+  const incomplete = skills?.truncated ?? 0;
+  return { paths: [...new Set(kept)].sort(), omitted: omitted + incomplete, incomplete };
 }
 
 /** `codex exec` argv shared by the tool check and the generation (C1, consequence 1). */
@@ -1068,7 +1071,8 @@ export async function inspectCodexAccountFiles(childEnv, adminSkillsRoot = ADMIN
     agentsOverrideMd: codexHome ? await isFile(path.join(codexHome, 'AGENTS.override.md')) : false,
     ...(await (async () => {
       const skills = listing ?? await listCodexSkillFiles(childEnv, adminSkillsRoot);
-      return { skills: skills.count, skillsNotKeptOut: fitCodexSkills(skills).omitted };
+      const fitted = fitCodexSkills(skills);
+      return { skills: skills.count, skillsNotKeptOut: fitted.omitted, skillsScanIncomplete: fitted.incomplete };
     })())
   };
 }
@@ -1170,9 +1174,14 @@ async function openCodexSession({ env, runner, logger, systemConfigFiles, adminS
     const version = await requireVersion(run);
     await requireChatGptSignIn(run);
     const skills = fitCodexSkills(await listCodexSkillFiles(childEnv, adminSkillsRoot));
-    if (skills.omitted > 0) {
-      logger.warn(`[Codex] ${skills.omitted} installed skill${skills.omitted === 1 ? '' : 's'} could not be turned off for this call `
-        + '(too many to list); a player naming one would bring its text into the turn.');
+    const overBudget = skills.omitted - skills.incomplete;
+    if (overBudget > 0) {
+      logger.warn(`[Codex] ${overBudget} installed skill${overBudget === 1 ? '' : 's'} could not be turned off for this call `
+        + '(too many for one command-line argument); a player naming one would bring its text into the turn.');
+    }
+    if (skills.incomplete > 0) {
+      logger.warn(`[Codex] ${skills.incomplete} skills folder${skills.incomplete === 1 ? ' was' : 's were'} too large to scan in full `
+        + 'for this call; a skill in the unscanned part could not be turned off.');
     }
     // hst-28 (Codex's N3): the system policy is checked again before every
     // tool check, the second one after a configuration change included, so a
