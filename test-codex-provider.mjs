@@ -339,6 +339,16 @@ async function testHelpers(m) {
     { signedIn: false, authMethod: 'unknown' }, 'A ChatGPT line with a failing exit is not a sign-in');
   assert.deepStrictEqual(m.parseCodexLoginStatus({ exitCode: 0, stderr: 'Logged in using ChatGPT (expired)\n' }),
     { signedIn: false, authMethod: 'unknown' }, 'Only the exact recorded line counts');
+  // hst-30: 0.165.0's other status lines are sign-ins, refused, not a
+  // rejected configuration.
+  for (const [line, authMethod] of [
+    ['Logged in using personal access token', 'personal-access-token'],
+    ['Logged in using access token', 'access-token'],
+    ['Logged in using workload identity', 'other'],
+    ['Logged in using Amazon Bedrock API key', 'other']
+  ]) {
+    assert.deepStrictEqual(m.parseCodexLoginStatus({ exitCode: 0, stderr: `${line}\n` }), { signedIn: false, authMethod }, line);
+  }
 }
 
 function testStreams(m) {
@@ -821,7 +831,9 @@ async function testSignInAndFailures(m) {
     && !error.message.includes('sk-synth') && !error.message.includes('PRIVATE');
   for (const login of [
     { exitCode: 0, stdout: '', stderr: 'API key configured - sk-synth***00000\nAuthentication is checked when you send a request.\n' },
-    { exitCode: 1, stdout: '', stderr: 'Not logged in\n' }
+    { exitCode: 1, stdout: '', stderr: 'Not logged in\n' },
+    { exitCode: 0, stdout: '', stderr: 'Logged in using personal access token\n' },
+    { exitCode: 0, stdout: '', stderr: 'Logged in using access token\n' }
   ]) {
     m.resetCodexToolChecks();
     const cli = fakeCli({ login });
@@ -829,6 +841,11 @@ async function testSignInAndFailures(m) {
     assert.deepStrictEqual(cli.calls.map(call => call.args[0]), ['--version', 'login'],
       'A refused sign-in stops before the catalog, the check and any generation');
   }
+  m.resetCodexToolChecks();
+  await assert.rejects(m.callCodex({
+    prompt: 'x', env: SERVER_ENV, runner: fakeCli({ login: { exitCode: 0, stdout: '', stderr: 'Logged in using personal access token\n' } }).runner
+  }), error => error.message === 'Codex is signed in with a personal access token; game turns need a ChatGPT subscription sign-in.',
+  'The refusal names the sign-in it found (hst-30)');
   // hst-5: an answer that is none of the recorded ones is the CLI refusing the
   // run's configuration, not a missing sign-in. The first is 0.174.0's own
   // output for a switch it does not know.

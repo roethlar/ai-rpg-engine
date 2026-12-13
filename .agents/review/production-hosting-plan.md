@@ -1697,3 +1697,9 @@ to `rust-v0.165.0`. Verdict: not acceptable.
   agent against the code and the 0.165.0 source:
   - **hst-31 (N6, LOW), admitted, fixed.** The hidden-folder test now also
     asserts a complete scan and no omission; it fails with the skip removed.
+  - **hst-30 (N5, MEDIUM), admitted, fixed.** 0.165.0's status lines for
+    personal-access-token, access-token (agent identity), workload-identity
+    and Bedrock sign-ins are now recognised and refused as
+    `SUBSCRIPTION_AUTH_REQUIRED`, naming the sign-in, instead of reading as a
+    rejected configuration. Subscription-only stays. The test fails without
+    the recognition.

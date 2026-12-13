@@ -282,7 +282,12 @@ export function codexStatusText(status) {
     if (status.authMethod === 'unknown') {
       return { message: `Installed${version}; Codex rejected the provider's configuration.`, ok: false };
     }
-    const refused = status.authMethod === 'api-key' ? ' (an API-key sign-in is refused)' : '';
+    const refused = {
+      'api-key': ' (an API-key sign-in is refused)',
+      'personal-access-token': ' (a personal-access-token sign-in is refused)',
+      'access-token': ' (an access-token sign-in is refused)',
+      other: ' (this kind of sign-in is refused)'
+    }[status.authMethod] || '';
     return { message: `Installed${version}; ChatGPT sign-in required${refused}.`, ok: false };
   }
   const checks = Array.isArray(status.toolChecks) ? status.toolChecks : [];

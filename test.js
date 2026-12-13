@@ -1486,6 +1486,9 @@ async function testAdminModelRegistryUiState() {
     { message: 'Installed · v0.174.0; ChatGPT sign-in required.', ok: false });
   assert.deepStrictEqual(codexStatusText({ installed: true, signedIn: false, authMethod: 'api-key', version: '0.174.0' }),
     { message: 'Installed · v0.174.0; ChatGPT sign-in required (an API-key sign-in is refused).', ok: false });
+  assert.deepStrictEqual(codexStatusText({ installed: true, signedIn: false, authMethod: 'personal-access-token', version: '0.174.0' }),
+    { message: 'Installed · v0.174.0; ChatGPT sign-in required (a personal-access-token sign-in is refused).', ok: false },
+    'A personal-access-token sign-in reads as refused, not as a rejected configuration (hst-30)');
   assert.deepStrictEqual(codexStatusText({
     installed: true, signedIn: true, authMethod: 'chatgpt', version: '0.174.0',
     toolChecks: [{ requestedModel: 'default', model: 'gpt-6.2-sol', passed: true }]

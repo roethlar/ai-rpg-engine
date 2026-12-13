@@ -126,7 +126,7 @@ function safeClaudeCodeStatus(raw) {
   };
 }
 
-const CODEX_AUTH_METHODS = new Set(['chatgpt', 'api-key', 'none', 'unknown']);
+const CODEX_AUTH_METHODS = new Set(['chatgpt', 'api-key', 'personal-access-token', 'access-token', 'other', 'none', 'unknown']);
 
 function safeCodexStatus(raw) {
   const authMethod = CODEX_AUTH_METHODS.has(raw?.authMethod) ? raw.authMethod : '';

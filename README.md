@@ -107,7 +107,8 @@ Each turn goes to Codex's built-in OpenAI provider at its default address, pinne
 command line over any configuration. The provider refuses to run while the system's Codex
 configuration (`/etc/codex/`) sets what no pin can override: a `chatgpt_base_url`, or a
 requirements file forcing a provider or providers. It names the setting, never its value.
-`codex login status` must say "Logged in using ChatGPT": an API-key sign-in, or none, is refused,
+`codex login status` must say "Logged in using ChatGPT": an API-key, personal-access-token,
+access-token or other sign-in, or none, is refused, and named as such,
 and `OPENAI_API_KEY`, `CODEX_API_KEY` and other provider variables never reach the CLI (it gets only
 `HOME`, `PATH`, `LANG` and, when set, `CODEX_HOME`; with no `HOME`, the account's home, which the
 CLI would fall back to anyway). The CLI would load a `.env` file in its Codex

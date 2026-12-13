@@ -442,13 +442,34 @@ export function parseCodexVersion(stdout, exitCode = 0) {
 }
 
 /** `codex login status` writes its one-line answer to stderr (C1). */
+// hst-30: the other sign-ins `codex login status` reports (cli/src/login.rs
+// at rust-v0.165.0 and 0.174.0), each refused: only a ChatGPT sign-in is a
+// subscription.
+const OTHER_SIGN_INS = [
+  ['Logged in using personal access token', 'personal-access-token'],
+  ['Logged in using access token', 'access-token'],
+  ['Logged in using workload identity', 'other'],
+  ['Logged in using Amazon Bedrock API key', 'other'],
+  ['Logged in using Amazon Bedrock AWS access keys', 'other']
+];
+
 export function parseCodexLoginStatus({ stdout = '', stderr = '', exitCode = 1 } = {}) {
   const lines = `${stdout}\n${stderr}`.split('\n').map(line => line.trim());
   if (exitCode === 0 && lines.includes('Logged in using ChatGPT')) return { signedIn: true, authMethod: 'chatgpt' };
   if (lines.some(line => line.startsWith('API key configured'))) return { signedIn: false, authMethod: 'api-key' };
+  for (const [line, authMethod] of OTHER_SIGN_INS) {
+    if (exitCode === 0 && lines.includes(line)) return { signedIn: false, authMethod };
+  }
   if (lines.includes('Not logged in')) return { signedIn: false, authMethod: 'none' };
   return { signedIn: false, authMethod: 'unknown' };
 }
+
+const REFUSED_SIGN_INS = {
+  'api-key': 'an API key',
+  'personal-access-token': 'a personal access token',
+  'access-token': 'an access token (agent identity)',
+  other: 'a sign-in other than ChatGPT'
+};
 
 const TRANSIENT_FAILURES = [
   {
@@ -1077,7 +1098,10 @@ async function requireChatGptSignIn(run) {
     throw providerError("Codex rejected the provider's configuration.", { code: 'CONFIG_REJECTED' });
   }
   if (!status.signedIn) {
-    throw providerError('Codex is not signed in through a ChatGPT subscription.', {
+    const used = REFUSED_SIGN_INS[status.authMethod];
+    throw providerError(used
+      ? `Codex is signed in with ${used}; game turns need a ChatGPT subscription sign-in.`
+      : 'Codex is not signed in through a ChatGPT subscription.', {
       code: 'SUBSCRIPTION_AUTH_REQUIRED'
     });
   }

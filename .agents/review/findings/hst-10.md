@@ -104,3 +104,13 @@ Accepted residual. The `chatgpt` login policy also admits the ChatGPT account's 
 and agent-identity logins. They are the account's own ChatGPT sign-ins, not API keys. So they meet
 H7's "signed in with a subscription" as Claude Code's check does: that check accepts any `claude.ai`
 login. Assumption, not verified: such logins draw on the ChatGPT plan, not API billing.
+
+## Corrected after Codex's third confirmation (hst-30)
+
+The H7 note above overstated the admission. In steady state, the per-call `codex login status` gate
+refuses personal-access-token and access-token sign-ins: they were read as a rejected configuration, and
+since hst-30 as a refused sign-in. Only `exec`'s inner `chatgpt` policy would admit them. So the residual is
+narrower: credentials replaced with one of those sign-ins between the status check and `exec`'s start. That
+is the owner's own sign-in changing between check and turn. The Claude Code provider is exposed the same
+way: its generation uses whatever sign-in is present after its `claude auth status` check. It remains an
+accepted residual. Whether those sign-ins draw on the ChatGPT plan is still not verified.
