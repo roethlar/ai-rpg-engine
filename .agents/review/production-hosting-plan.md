@@ -870,8 +870,8 @@ replaced); Codex checks beside Claude Code's in `test.js`; README.
 
 ### Phase 2 step: the Codex check on the host's CLI (from Fable's review of A5)
 
-C1 and C2 were recorded on codex-cli 0.174.0, while the host's CLI is
-reported as 0.165.0. Before the deployment is offered to players, an agent
+C1 and C2 were recorded on codex-cli 0.174.0, while the host's CLI was
+reported as 0.165.0 (0.177.4 since 2026-12-13: see the owner list). Before the deployment is offered to players, an agent
 on the host runs the provider's own preflight there, for each model the
 Council roles use. The command runs from the
 installed app folder, as the service's account and with the service's
@@ -1778,26 +1778,50 @@ owner's to choose), or, where named, another remedy.
 
 **What was observed on the target host** (read by the orchestrating session
 on 2026-12-12 and 2026-12-13 without reading any credential; relayed, not
-checked by the implementing agent):
-- Codex 0.165.0;
+checked by the implementing agent). Re-read on 2026-12-13 after the owner
+reinstalled Codex there and signed in ("I set up codex on [the host]"):
+- Codex 0.177.4 (it was 0.165.0), and `codex login status` reports "Logged in
+  using ChatGPT"; `auth.json` was rewritten at the sign-in (contents not read);
 - no `/etc/codex`;
 - in the account's Codex home: no `AGENTS.md`, `AGENTS.override.md` or `.env`;
-  an `auth.json` (contents not read); no `cloud-config-bundle-cache.json` and
-  no `managed-config-*.json`;
-- the account's `config.toml` has no line naming `model_catalog_json`;
-- the account's `~/.codex/skills` holds 5 `SKILL.md` files in 72 entries;
+  no `cloud-config-bundle-cache.json` and no `managed-config-*.json`;
+- the account's `config.toml` has no line naming `model_catalog_json`,
+  `cli_auth_credentials_store`, `forced_login_method` or
+  `forced_chatgpt_workspace_id`;
+- the account's `~/.codex/skills` holds 7 `SKILL.md` files in 84 entries;
 - there is no `~/.agents/skills`.
+- **No cloud policy reaches the account.** Codex's own log on the host
+  (`~/.codex/logs_2.sqlite`, target `codex_cloud_config::service`) records
+  `Cloud config bundle load completed (none) elapsed_ms=0` five seconds after
+  the sign-in, and no cache file exists. The orchestrating session's own
+  machine, under the owner's sign-in and the same version, logs the same and
+  has no cache file either. 0.177.4 still
+  caches a fetched bundle as `cloud-config-bundle-cache.json` (the name is in
+  its binary), so a load that ended in 0 ms with no cache made no request.
+  Inference, not read from 0.177.4's source: the CLI skipped the fetch because
+  the account's plan is not one that receives cloud policy (in 0.165.0's
+  source, `cloud-config/src/chatgpt.rs` and `protocol/src/account.rs`, only a
+  Business workspace, including its enterprise variants, Enterprise, Edu and
+  Sci receive it; Free, Go, Plus, Pro and Team receive none). Whatever the
+  reason, none arrives today.
+
+**The host's CLI is newer than every review's source.** Every Codex review
+and confirmation was pinned to `rust-v0.165.0` (0.174.0 shown with the stub);
+none read 0.177.4. On the orchestrating machine's 0.177.4, under the owner's sign-in, the
+provider's preflight at `b2c9a79` (2026-12-13, orchestrating session; no
+generation) reported `ok: true`, version `0.177.4`, signed in, and the tool
+check passed with no tools for `default` (as `gpt-6.3-astra`) and
+`gpt-6.3-astra`: 0.177.4 accepts every switch under `--strict-config`, and no
+tool reaches the model (H5). Its `memories` feature is stable and off by
+default (`codex features list`), and game turns ignore the account's
+`config.toml`. The preflight does not show whether the isolation the reviews
+checked against 0.165.0's source (instruction files, skills, the credential
+store, the login policy) holds unchanged in 0.177.4.
 
 **What is not known:**
-- **Whether the account receives cloud policy** (the one fact the owner can
-  supply). Nobody may read `auth.json` to find out. In 0.165.0's source
-  (`cloud-config/src/chatgpt.rs`, `protocol/src/account.rs`), cloud policy is
-  fetched only for a ChatGPT sign-in whose plan is a Business workspace
-  (including its enterprise variants), Enterprise, Edu (Edu, Edu Plus, Edu
-  Pro), or Sci (Sci, Sci Plus). Personal plans (Free, Go, Plus, Pro) and Team
-  workspaces receive none. No cached bundle was seen, but that does not
-  settle it: an eligible account without a cache fetches the bundle when the
-  CLI starts.
+- **Whether that stays so.** A change of the account's plan, or a later CLI,
+  could start a cloud fetch; a `cloud-config-bundle-cache.json` appearing in
+  the Codex home would show it.
 - Whether `auth.json` holds a usable ChatGPT sign-in, and whether that is how
   the owner signs in. Phase 2's host check will show whether the sign-in
   check passes.
@@ -1825,7 +1849,7 @@ checked by the implementing agent):
      shows. Untested edges: names that are not valid UTF-8, and file systems
      that report no entry types.
    - Closes it: a separate home, or refusing turns past the limit.
-   - Target today: observed 5 skills in 72 entries, and no `~/.agents/skills`;
+   - Target today: observed 7 skills in 84 entries, and no `~/.agents/skills`;
      does not arise.
 3. **The account's static model catalog (hst-26).**
    - Condition: the account's `config.toml` names a valid `model_catalog_json`
@@ -1864,8 +1888,8 @@ checked by the implementing agent):
      still sees machine-wide configuration and the same account's cloud
      policy.
    - Target today: the machine-wide half is observed absent (no
-     `/etc/codex`). The cloud half is **unknown**, because it depends on the
-     account's plan.
+     `/etc/codex`). The cloud half does not arise: no cloud policy reaches the
+     account (observed above).
 6. **Deleting the shared sign-in (hst-28, hst-32, hst-33, hst-39).** Every
    provider run pins the ChatGPT login policy (hst-12). The CLI logs out, which
    deletes the stored sign-in, when an effective *forced* policy does not match
@@ -1873,8 +1897,8 @@ checked by the implementing agent):
    `allowed_chatgpt_workspaces`) filter instead of deleting. Five conditions:
    - a. **A stable cloud policy forcing another workspace.** `login status`
      builds no cloud bundle, so it passes. The first probe's `exec` enforces
-     the bundle and logs out. No change is needed. Target today: **unknown**
-     (the account's plan).
+     the bundle and logs out. No change is needed. Target today: does not
+     arise (no cloud policy reaches the account).
    - b. **A stable local policy the provider misreads.** A machine-wide file
      forces a workspace in a form the provider's matcher misses (a quoted key,
      say), and either the account's `config.toml` overrides it for status, or
@@ -1888,14 +1912,14 @@ checked by the implementing agent):
      owner's own concurrent change on that account.
    - d. **A forced policy arriving late.** A machine-wide or cloud forced
      policy appears after the last check. Target today: machine-wide half
-     observed absent; cloud half **unknown**.
+     observed absent; cloud half does not arise (no cloud policy).
    - e. **A cloud requirement selecting the credential store (hst-39).** A
      required `keyring` or `auto` store overrides the provider's file-store pin
      for `exec`, while status reads the file. If the keyring holds an API or
      Bedrock key, the run logs out. That deletes the keyring credential and,
      on successful cleanup, the auth file too. Otherwise the run uses a
      different credential from the one checked. No change is needed. Target
-     today: **unknown** (the account's plan, and the keyring's contents).
+     today: does not arise (no cloud policy, so no cloud requirement).
    - Cost: the stored sign-in in the shared Codex home (and, in e, the
      keyring's) is deleted. The owner's own Codex use loses it, and the owner
      must sign in again. In e, a turn can also run on another credential.
@@ -1921,13 +1945,13 @@ the decision is complete):
   Codex turn (hst-8). Target today: none was seen.
 - A ChatGPT sign-in held only in the system keyring cannot be seen under the
   provider's file-store pin (hst-10), so Codex reports it is not signed in.
-  Target today: an `auth.json` exists, but that shows neither a usable
-  ChatGPT sign-in nor that the owner signs in through it. Unknown until the
-  host check runs.
+  Target today: `codex login status` reports a ChatGPT sign-in and
+  `auth.json` was rewritten at the sign-in, so the file store holds it
+  (inference); the host check confirms it under the pin.
 - On an account with cloud policy, the cloud cache's first creation during a
   check counts as a change. The host check now runs one fresh check (hst-41).
-  A game call spends its one retry. Target today: unknown (the account's
-  plan).
+  A game call spends its one retry. Target today: does not arise (no cloud
+  policy).
 
 ### Codex's fourth confirmation, 2026-12-13
 
