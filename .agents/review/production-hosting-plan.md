@@ -1717,3 +1717,10 @@ to `rust-v0.165.0`. Verdict: not acceptable.
     comparison. Codex-specific and on the owner list: a skill installed
     after that comparison, and a `.env` appearing, in the instant before
     the CLI starts.
+  - **hst-27 (N2, HIGH), admitted, partly fixed.** A cloud bundle no
+    longer nulls the fingerprint. It is hashed with the system files, and
+    stops only the storing of checks, so a local change during a call is
+    seen again. The test fails with the old `null`. The H7 comparison was
+    wrong for tool delivery: Claude Code enforces an empty tool set on its
+    generation command, and Codex relies on the probe. The interval between
+    the last look and the CLI's start is on the owner list.

@@ -16,6 +16,7 @@ Provenance, dispositions and the owner list are in `.agents/review/production-ho
 | hst-30 | MEDIUM | Personal-access-token and access-token sign-ins were reported as a rejected configuration | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-26 | HIGH | The account's configuration reached authenticated catalog discovery | `[~]` destination pinned; static-catalog half on the owner list; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-29 | MEDIUM | Two account-file races were recorded as exposures the Claude Code provider shares | `[~]` skill half fixed; the remaining skill and `.env` intervals on the owner list; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-27 | HIGH | A cached managed-cloud bundle hid local configuration changes during a call | `[~]` local detection fixed; check-to-launch interval on the owner list; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 
 ## Codereview — Fable's review of H7's application (2026-12-12)
 

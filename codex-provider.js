@@ -800,9 +800,11 @@ async function runToolCheck({ catalogJson, model, run, workspace, skillFiles }) 
  */
 /**
  * The effective configuration a stored check cannot see in its argv: the
- * system layer's files by content. `null` when an input cannot be
- * fingerprinted (an unreadable file, or a managed cloud bundle in the Codex
- * home), so the caller checks afresh.
+ * system layer's files by content, and any managed cloud bundle cached in the
+ * Codex home by name and content. `null` when a system file cannot be read
+ * (which the policy guard refuses anyway). A cloud bundle does not null it
+ * (hst-27): its presence only stops checks being stored
+ * (hasManagedCloudBundle), so a local change during a call is still seen.
  */
 export async function codexConfigFingerprint(childEnv, systemConfigFiles = SYSTEM_CONFIG_FILES, skillFiles = []) {
   const hash = createHash('sha256');
@@ -816,15 +818,35 @@ export async function codexConfigFingerprint(childEnv, systemConfigFiles = SYSTE
       hash.update(`${file}\u0000absent\u0000`);
     }
   }
-  const codexHome = codexHomeDir(childEnv);
-  if (codexHome) {
+  for (const file of await managedCloudBundleFiles(childEnv)) {
     try {
-      if ((await readdir(codexHome)).some(name => MANAGED_CLOUD_CONFIG.test(name))) return null;
+      hash.update(`${file}\u0000${sha256(await readFile(file))}\u0000`);
     } catch (error) {
-      // A missing Codex home holds no cloud bundle.
+      hash.update(`${file}\u0000unreadable\u0000`);
     }
   }
   return hash.digest('hex');
+}
+
+async function managedCloudBundleFiles(childEnv) {
+  const codexHome = codexHomeDir(childEnv);
+  if (!codexHome) return [];
+  try {
+    return (await readdir(codexHome)).filter(name => MANAGED_CLOUD_CONFIG.test(name)).sort()
+      .map(name => path.join(codexHome, name));
+  } catch (error) {
+    // A missing Codex home holds no cloud bundle.
+    return [];
+  }
+}
+
+/**
+ * hst-7: an enterprise-managed cloud bundle is refreshed from the server when
+ * the CLI starts, so no local fingerprint can vouch for it: while one is
+ * cached, every call checks afresh and nothing is stored.
+ */
+async function hasManagedCloudBundle(childEnv) {
+  return (await managedCloudBundleFiles(childEnv)).length > 0;
 }
 
 function configChanged() {
@@ -885,10 +907,11 @@ export async function ensureCodexToolCheck({
 }) {
   const { catalogJson, configHash } = await loadCatalog({ executable, childEnv, version, run });
   const fingerprint = await codexConfigFingerprint(childEnv, systemConfigFiles, skillFiles);
+  const storable = fingerprint !== null && !(await hasManagedCloudBundle(childEnv));
   const requested = selectedModel(model) || 'default';
   const key = `${configHash}\u0000${fingerprint ?? 'unfingerprinted'}\u0000${requested}`;
-  if (fingerprint !== null && toolChecks.has(key)) return { ...toolChecks.get(key), catalogJson };
-  if (fingerprint === null || !pendingChecks.has(key)) {
+  if (storable && toolChecks.has(key)) return { ...toolChecks.get(key), catalogJson };
+  if (!storable || !pendingChecks.has(key)) {
     const check = (async () => {
       const workspace = await makeWorkspace();
       try {
@@ -908,13 +931,13 @@ export async function ensureCodexToolCheck({
           tools: inspection.tools,
           checkedAt: new Date().toISOString()
         };
-        if (fingerprint !== null) toolChecks.set(key, stored);
+        if (storable) toolChecks.set(key, stored);
         return stored;
       } finally {
         await rm(workspace, { recursive: true, force: true }).catch(() => {});
       }
     })();
-    if (fingerprint === null) return { ...(await check), catalogJson };
+    if (!storable) return { ...(await check), catalogJson };
     pendingChecks.set(key, check.finally(() => pendingChecks.delete(key)));
   }
   return { ...(await pendingChecks.get(key)), catalogJson };

@@ -724,10 +724,21 @@ async function testSystemConfig(m) {
     await m.callCodex({ prompt: 'x', model: 'fake-sol', env: managedEnv, runner: cli.runner, ...options });
     await m.callCodex({ prompt: 'x', model: 'fake-sol', env: managedEnv, runner: cli.runner, ...options });
     assert.strictEqual(cli.checks.length, before + 2,
-      'A managed cloud configuration cannot be fingerprinted, so every call checks afresh');
+      'A managed cloud bundle is refreshed from the server when the CLI starts, so every call checks afresh');
     assert.deepStrictEqual(m.listCodexToolChecks({
       executable: SERVER_ENV.CODEX_PATH, childEnv: m.codexChildEnv(managedEnv), version: '0.174.0'
     }), [], 'Those checks are not stored');
+
+    // hst-27 (Codex's N2): with a cloud bundle cached, a local system-layer
+    // change during the generation is still seen, and the reply discarded.
+    const during = fakeCli({ systemConfig: systemFile });
+    during.generation = () => {
+      fs.writeFileSync(systemFile, '[mcp_servers.helper]\ncommand = "helper"\n');
+      return { exitCode: 0, stdout: stream('success.jsonl'), stderr: '' };
+    };
+    await assert.rejects(m.callCodex({ prompt: 'x', model: 'fake-sol', env: managedEnv, runner: during.runner, ...options }),
+      error => error.code === 'CONFIG_CHANGED', 'A cloud bundle no longer hides a local change made during the call');
+    fs.rmSync(systemFile);
   } finally {
     m.resetCodexToolChecks();
     fs.rmSync(dir, { recursive: true, force: true });
