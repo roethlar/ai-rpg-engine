@@ -55,3 +55,12 @@ is refused before anything runs under it". Restored, the suite passes.
 ## Reviewer comments
 
 Reviewer: codex / gpt-6.2-astra / xhigh / not stated: `codereview` third confirmation, read-only, over `ae367b4..c4ecc9f`, 2026-12-12 23:45:33–23:54:01 UTC, dispatched by the orchestrating session; citations pinned to `rust-v0.165.0`. It ran neither the suite nor `codex`. Its re-check was adopted. Its parse was declined as not small. The race and the matcher's false refusals are recorded for the owner, with their costs, as it suggested.
+
+## Corrected after Codex's fourth confirmation (hst-32)
+
+The claim above, that a stable divergence is not possible because status is the stricter of the two, is
+wrong. `exec` enforces a cloud bundle that status never builds. A system workspace setting the matcher
+misses can be overridden for status by the account's `config.toml`, and then enforced by `exec`. Both
+delete the login with no concurrent change. A credential switch by the owner after status deletes the
+new login too (hst-33). The guard now also reads the same bytes as the check it precedes (hst-32). The
+owner list's item 6 is restated with all of these cases.

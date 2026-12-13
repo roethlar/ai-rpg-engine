@@ -938,6 +938,11 @@ export async function ensureCodexToolCheck({
 }) {
   const { catalogJson, configHash } = await loadCatalog({ executable, childEnv, version, run });
   const fingerprint = await codexConfigFingerprint(childEnv, systemConfigFiles, skillFiles);
+  // hst-28, hst-32: the system policy is checked on the bytes this check is
+  // keyed to, after a cold catalog fetch, not before it: unchanged on both
+  // sides of the guard, or the call ends as a configuration change.
+  await requireNoSystemPolicyConflict(systemConfigFiles);
+  if (await codexConfigFingerprint(childEnv, systemConfigFiles, skillFiles) !== fingerprint) throw configChanged();
   const storable = fingerprint !== null && !(await hasManagedCloudBundle(childEnv));
   const requested = selectedModel(model) || 'default';
   const key = `${configHash}\u0000${fingerprint ?? 'unfingerprinted'}\u0000${requested}`;
@@ -1213,11 +1218,11 @@ async function openCodexSession({ env, runner, logger, systemConfigFiles, adminS
       logger.warn(`[Codex] ${skills.incomplete} skills folder${skills.incomplete === 1 ? ' was' : 's were'} too large to scan in full `
         + 'for this call; a skill in the unscanned part could not be turned off.');
     }
-    // hst-28 (Codex's N3): the system policy is checked again before every
-    // tool check, the second one after a configuration change included, so a
-    // changed policy is refused before any probe or generation runs under it.
+    // hst-28 (Codex's N3): every tool check, the second one after a
+    // configuration change included, checks the system policy first
+    // (ensureCodexToolCheck), so a changed policy is refused before any probe
+    // or generation runs under it.
     const check = async model => {
-      await requireNoSystemPolicyConflict(systemConfigFiles);
       return ensureCodexToolCheck({
         executable,
         childEnv,

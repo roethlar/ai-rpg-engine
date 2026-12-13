@@ -1839,3 +1839,10 @@ pinned to `rust-v0.165.0`. Verdict: not acceptable.
     reply; a policy change, or a cache turned malformed, does not. Raw
     hashing fails the renewal case. Not on the target today: no bundle is
     cached there.
+  - **hst-32 (P1, HIGH), admitted, partly fixed.** hst-28's "status is
+    stricter" was wrong. `exec` enforces a cloud bundle that status never
+    builds, and the account's `config.toml` can mask a misspelled system
+    workspace setting for status only. Both delete the login with no
+    concurrent change. Fixed: the policy guard now runs on the bytes its
+    check is keyed to, after any cold catalog fetch, and the test fails
+    with the old order. Both stable cases are on the owner list (item 6).

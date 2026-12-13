@@ -12,6 +12,7 @@ not closed, and raised P1–P4 (hst-32 to hst-35). Provenance, dispositions and 
 
 | ID | Severity | Impact (one line) | Status | Branch | Reviewer |
 |---|---|---|---|---|---|
+| hst-32 | HIGH | A stable workspace-policy difference can delete the owner's ChatGPT login | `[~]` guard bound to the fingerprinted bytes; the stable cloud and local cases on the owner list; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-34 | MEDIUM | A routine renewal of the cloud policy cache counted as a configuration change | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-35 | MEDIUM | The last tool probe could run after the last skill comparison | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 

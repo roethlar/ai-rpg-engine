@@ -186,6 +186,7 @@ function fakeCli(overrides = {}) {
       return { exitCode: 1, stdout: '', stderr: 'ChatGPT login is required, but an API key is currently being used. Logging out.\n' };
     }
     if (args[0] === 'debug') {
+      if (state.duringCatalog) state.duringCatalog(call);
       // hst-26 (0.165.0 run_debug_models_command): the account's config.toml
       // is read, and `-c` wins; the catalog request goes where they say.
       const account = state.accountConfig || '';
@@ -733,6 +734,16 @@ async function testSystemConfig(m) {
     }), error => error.code === 'SYSTEM_POLICY_CONFLICT', 'A policy change after the check is refused before anything runs under it');
     assert.deepStrictEqual([gap.checks.length, gap.generations.length], [policyChecks, 1],
       'No probe and no generation ran under the new policy');
+    fs.rmSync(systemFile);
+
+    // hst-32 (Codex's P1): the guard reads the bytes the check is keyed to. A
+    // policy appearing during a cold catalog fetch, which comes before the
+    // fingerprint, is refused before the probe.
+    m.resetCodexToolChecks();
+    const cold = fakeCli({ systemConfig: systemFile, duringCatalog: () => fs.writeFileSync(systemFile, 'forced_chatgpt_workspace_id = "ws-other"\n') });
+    await assert.rejects(m.callCodex({ prompt: 'x', model: 'fake-sol', env: gapEnv, runner: cold.runner, ...options }),
+      error => error.code === 'SYSTEM_POLICY_CONFLICT', 'A policy appearing during the catalog fetch is refused');
+    assert.deepStrictEqual([cold.checks.length, cold.generations.length], [0, 0], 'before any probe or generation');
     fs.rmSync(systemFile);
 
     const codexHome = path.join(dir, 'codex-home');
