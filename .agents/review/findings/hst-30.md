@@ -51,3 +51,11 @@ passes.
 ## Reviewer comments
 
 Reviewer: codex / gpt-6.2-astra / xhigh / not stated: `codereview` third confirmation, read-only, over `ae367b4..c4ecc9f`, 2026-12-12 23:45:33–23:54:01 UTC, dispatched by the orchestrating session; citations pinned to `rust-v0.165.0`. It ran neither the suite nor `codex`. Its suggestion was adopted: recognise both statuses and keep subscription-only enforcement. hst-10's record is corrected with it.
+
+## Corrected after Codex's fourth confirmation
+
+The approach overstated the naming. Personal-access-token, access-token and API-key sign-ins are named in
+the refusal and in `/admin`. The workload-identity and both Bedrock lines map to one generic category,
+`other`. Its refusal reads "Codex is signed in with a sign-in other than ChatGPT", and `/admin` says
+"this kind of sign-in is refused". Each is still recognised and refused, never read as a rejected
+configuration. The code is unchanged; the record is corrected.

@@ -100,14 +100,23 @@ to `docs/history/state-archive.md`.
   - corrected: hst-23's wording and coverage claim, hst-8's test, hst-21's record, and the
     disputed parity judgments (most were Codex-specific, not shared).
 
-  What no small fix closes is gathered into one owner list of seven Codex-specific gaps, each
-  with its condition and cost (the plan's Review, "The owner list"). On the target host today,
-  none arises, except that whether the account's `config.toml` names a `model_catalog_json` is
-  unknown.
+  Codex's fourth confirmation (`c4ecc9f..bb74e2a`) was not acceptable. It closed hst-30 and
+  hst-31 and raised P1–P4 (hst-32 to hst-35). Handled, one commit each, not re-reviewed:
+  - fixed: hst-35 (skills compared after the last probe, in the host check too), hst-34 (a
+    cloud-cache renewal is no change), hst-32 (the policy guard reads the bytes its check is
+    keyed to), hst-36 (each skills folder read once, as the CLI does);
+  - recorded: hst-33, where the owner switching sign-in during a turn deletes the new sign-in, now
+    shown in the race test; corrections to hst-8, hst-10, hst-23, hst-28 and hst-30.
 
-  Next: Codex's confirmation of these fixes, and the owner's one decision on the list (put to the
-  owner by the orchestrating session). Then phase 2, which includes running `codexPreflight` on
-  the host's own CLI (0.165.0) before players use it.
+  The owner list (the plan's Review, "The owner list") is revised: seven Codex-specific gaps,
+  each with its condition, cost and status on the target host, plus two availability costs.
+  On the target today only concurrent changes by the owner can reach any item: 6c (switching the
+  account's sign-in while a turn runs deletes the new sign-in) and, in a much narrower instant, 4
+  (a skill or `.env` appearing just before the CLI starts).
+
+  Next: the owner's one decision on the list (put by the orchestrating session), then whether the
+  install waits for another Codex confirmation. Then phase 2, which includes running
+  `codexPreflight` on the host's own CLI (0.165.0) before players use it.
   The 2026-12-12 decision records the key-rights auth workstream as
   next. The host side lives in the owner's private host-configuration repository, never here
   (public mirror). Hosting does not make the game shipped or validated. Open item, not hosting

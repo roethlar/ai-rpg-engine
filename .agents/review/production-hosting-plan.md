@@ -1568,8 +1568,9 @@ implementing agent decided each item on evidence, without live turns (still
 
 - **hst-21, fixed (a gap).** Claude Code's documentation shows that
   `--setting-sources ''` and `--disable-slash-commands` keep everything above
-  its working folder out, so Codex was less isolated. Every Codex command now
-  passes `-c project_root_markers=[]`, the CLI's own switch, which keeps the
+  its working folder out, so Codex was less isolated. Every Codex command
+  except the bare `--version` (corrected after Codex's fourth confirmation)
+  now passes `-c project_root_markers=[]`, the CLI's own switch, which keeps the
   discovery of skills, AGENTS.md and project configuration in the fresh
   working folder (0.165.0 source; shown on 0.174.0 with the stub). The test
   fails without the switch. Details in the finding.
@@ -1768,53 +1769,116 @@ to `rust-v0.165.0`. Verdict: not acceptable.
 
 #### The owner list: Codex-specific gaps under H7
 
-Each item is a way Codex game turns stay less isolated than Claude Code's
-after every small fix. Only a Codex home of the service's own (H7 ruled one
-out) or refusing Codex turns while the condition holds (a limit on the
-feature, which is the owner's to choose) would close it. "Target" is the
-target host as the orchestrating session read it on 2026-12-12, without
-reading any credential: Codex 0.165.0, no `/etc/codex`, no `AGENTS.md`,
-`AGENTS.override.md` or `.env` in the account's Codex home, its
-`~/.codex/skills` holding 5 skills in 72 entries, and no `~/.agents/skills`.
+Revised after Codex's fourth confirmation (2026-12-13); this version replaces
+the first. Each item is a way Codex game turns stay less isolated than Claude
+Code's after every small fix. Closing one takes one of three things:
+- a Codex home or credential store of the service's own, which H7 ruled out;
+- refusing Codex turns while the condition holds, a limit on the feature that
+  is the owner's to choose;
+- for item 7 only, a TOML parser (new machinery).
 
-1. **The account's instructions (hst-22).** Condition: an `AGENTS.md` or
-   `AGENTS.override.md` in the Codex home. Cost: the owner's coding-agent
-   instructions go into every game turn, where they can steer the narration
-   and be repeated to the table. Target: does not arise (neither file).
-2. **Skills that cannot be turned off (hst-14, hst-23).** Condition: more
-   installed skills than fit about 120 KB of paths (on the order of a
-   thousand), or a skills folder with more than 50,000 visible entries
-   within six levels. Cost: those skills stay selectable by a player's
-   `$name`, which brings the skill's whole `SKILL.md` into the turn; `/admin`
-   and the log say so. Target: does not arise (5 skills, 72 entries).
-3. **The account's static model catalog (hst-26).** Condition: the account's
-   `config.toml` names a `model_catalog_json`. Cost: that file's model list
-   and instruction templates become the catalog game turns use. Target:
-   unknown; the account's `config.toml` was not among the facts read.
-4. **A skill or `.env` appearing just before the CLI starts (hst-29).**
-   Condition: the owner installs a skill, or a `.env` appears in the Codex
-   home, in the instant between the provider's last look and the CLI's
-   start. Cost: for that one turn, a named skill's body can enter the turn.
-   A `.env`'s variables (an API key or endpoint) apply to that run, and its
-   reply is discarded afterwards. Target: needs a concurrent change; no
-   `.env` today.
-5. **A tool arriving just before the CLI starts (hst-27; H5).** Condition: a
-   machine-wide Codex configuration, or an enterprise cloud bundle the CLI
-   refreshes at start, adds a tool (an MCP server, say) between the last
-   check and the CLI's start. Cost: that tool can reach the model in that
-   turn, against H5, and discarding the reply cannot undo a tool call. Target:
-   does not arise (no `/etc/codex`; a cloud bundle needs a business,
-   education or enterprise plan, not among the facts read).
-6. **Login removal (hst-28).** Condition: a machine-wide or cloud-bundle
-   login or workspace policy appears after the last check, before `exec`
-   starts. Cost: `exec` deletes the owner's stored ChatGPT sign-in, shared
-   with the owner's own Codex use, and the owner must sign in again. Target:
-   does not arise (no `/etc/codex`).
-7. **False refusals of the policy matcher (hst-16, hst-28).** Condition: a
-   machine-wide Codex file names one of the policy keys in an inline
-   comment, or with a value the pins agree with. Cost: every Codex turn is
-   refused until the file changes; the refusal names the file and key.
-   Target: does not arise (no `/etc/codex`).
+**The target host**, read by the orchestrating session on 2026-12-12 and
+2026-12-13 without reading any credential (relayed; not checked by the
+implementing agent):
+- Codex 0.165.0;
+- no `/etc/codex`;
+- in the account's Codex home: no `AGENTS.md`, `AGENTS.override.md` or
+  `.env`; an `auth.json`, so the sign-in uses the file store (its contents
+  were not read); no `cloud-config-bundle-cache.json` and no
+  `managed-config-*.json`, so no cloud policy is cached;
+- the account's `config.toml` has no line naming `model_catalog_json`;
+- the account's `~/.codex/skills` holds 5 `SKILL.md` files in 72 entries;
+- there is no `~/.agents/skills`.
+
+1. **The account's instructions (hst-22).**
+   - Condition: an `AGENTS.md` or `AGENTS.override.md` in the Codex home.
+   - Cost: the owner's coding-agent instructions go into every game turn,
+     where they can steer the narration and be repeated to the table.
+   - Target today: does not arise (neither file).
+2. **Skills that cannot be turned off (hst-14).**
+   - Condition: more installed skills than fit about 120 KB of paths, on the
+     order of a thousand.
+   - Cost: those skills stay selectable by a player's `$name`, which brings
+     the skill's whole `SKILL.md` into the turn. `/admin` and the log say so.
+   - A scan that stops early is still reported, but since hst-36 it lets no
+     skill escape on 0.165.0 or 0.174.0. The scan walks as the CLI does,
+     reads each folder once, and has the larger allowance.
+   - Target today: does not arise (5 skills, 72 entries).
+3. **The account's static model catalog (hst-26).**
+   - Condition: the account's `config.toml` names a `model_catalog_json`.
+   - Cost: that file's model list and instruction templates become the
+     catalog game turns use.
+   - Target today: does not arise (no such line).
+4. **A skill or `.env` appearing just before the CLI starts (hst-29,
+   hst-35).**
+   - Condition: the owner installs a skill, or a `.env` appears in the Codex
+     home, between the provider's last look (after the last probe) and the
+     CLI's start.
+   - Cost: for that one turn, a named skill's body can enter the turn. A
+     `.env`'s variables (an API key or endpoint) apply to that run, and the
+     reply is discarded only if the file is still there afterwards.
+   - Target today: needs a concurrent change. No `.env` was seen, but that is
+     a point-in-time observation.
+5. **A tool arriving just before the CLI starts (hst-27; H5).**
+   - Condition, either of two:
+     - a machine-wide Codex configuration adds a tool (an MCP server, say)
+       between the last check and the CLI's start;
+     - for an account with cloud policy (business, enterprise, education and
+       similar plans), the bundle the CLI fetches or refreshes at its start
+       adds one.
+   - Cost: that tool can reach the model in that turn, against H5.
+     Discarding the reply cannot undo a tool call.
+   - A home of the service's own would not close the cloud case: the same
+     eligible sign-in still receives cloud policy.
+   - Target today: does not arise. There is no `/etc/codex`, and no cloud
+     bundle is cached, which is consistent with an account without cloud
+     policy (assumption: eligibility not verified).
+6. **Deleting the shared sign-in (hst-28, hst-32, hst-33).** Every provider
+   run pins the ChatGPT login policy (hst-12), and the CLI logs out, deleting
+   the stored sign-in, whenever its effective policy does not match that
+   sign-in. Four conditions reach that:
+   - a. **Stable cloud policy, no change needed.** An account whose cloud
+     policy restricts the workspace or login method against the stored
+     sign-in. `login status` builds no cloud bundle and passes. The first
+     probe's `exec` enforces the bundle and deletes the sign-in.
+   - b. **Stable local policy, no change needed.** A machine-wide Codex file
+     sets a workspace restriction in a form the provider's matcher misses
+     (a quoted key, say), and the account's `config.toml` overrides it, so
+     status passes. `exec` ignores the account's file and deletes the
+     sign-in.
+   - c. **The owner switching sign-in.** The owner switches the account's
+     sign-in to an API key (or a Bedrock key), for example with `codex login
+     --with-api-key`, while a game turn is between its status check and its
+     run. That run deletes the credential just stored. This is an ordinary
+     concurrent sign-in change on the service's account.
+   - d. **A policy arriving late.** A machine-wide or cloud login or
+     workspace policy appears after the last check and before `exec`
+     starts.
+   - Cost: the stored sign-in in the shared Codex home is deleted. The
+     owner's own Codex use loses it too, and the owner must sign in again.
+     Only a credential store of the service's own protects against all four.
+     Refusing turns can cover a and b only when their condition can be
+     detected in advance, which a cannot be before the first `exec`. Nothing
+     detects c.
+   - Target today: a: no cloud bundle cached (consistent with no cloud
+     policy; eligibility not verified). b and d: do not arise (no
+     `/etc/codex`). c: **can arise** whenever the owner changes the sign-in
+     on that account while a turn is running.
+7. **False refusals of the policy matcher (hst-16, hst-28).**
+   - Condition: a machine-wide Codex file names one of the policy keys in an
+     inline comment, or with a value the pins agree with.
+   - Cost: every Codex turn is refused until the file changes. The refusal
+     names the file and key.
+   - Third remedy: a TOML parser.
+   - Target today: does not arise (no `/etc/codex`).
+
+**Availability costs of existing safeguards** (not isolation gaps; listed so
+the decision is complete):
+- A persistent `.env` in the Codex home, even an empty one, refuses every
+  Codex turn (hst-8). Target today: none.
+- A ChatGPT sign-in held only in the system keyring cannot be seen under the
+  provider's file-store pin (hst-10), so Codex reports it is not signed in.
+  Target today: the sign-in uses the file store.
 
 ### Codex's fourth confirmation, 2026-12-13
 
@@ -1859,3 +1923,12 @@ pinned to `rust-v0.165.0`. Verdict: not acceptable.
     stopped earlier, so on 0.165.0 and 0.174.0 no skill escapes through it.
     The CLI's 2,000-folder cap cannot hide a folder, so it is not mirrored.
     The test fails without the deduplication.
+- **Record corrections:** hst-8's index row (the late `.env` is on the
+  owner list, not accepted); "H7 applied" (the bare `--version` gets no
+  root-marker switch); hst-30 (workload-identity and Bedrock sign-ins are
+  refused as the generic `other`, not by name); hst-10 (deleting the
+  replacement sign-in is Codex-specific, hst-33).
+- **The owner list above is revised** with P1–P3, hst-36 and the target
+  host's new facts. On the target today, only a concurrent change by the
+  owner reaches any item: 6c, switching sign-in while a turn runs, and, in a
+  much narrower instant, 4.

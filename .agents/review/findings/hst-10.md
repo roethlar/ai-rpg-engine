@@ -114,3 +114,9 @@ narrower: credentials replaced with one of those sign-ins between the status che
 is the owner's own sign-in changing between check and turn. The Claude Code provider is exposed the same
 way: its generation uses whatever sign-in is present after its `claude auth status` check. It remains an
 accepted residual. Whether those sign-ins draw on the ChatGPT plan is still not verified.
+
+## Corrected after Codex's fourth confirmation
+
+Both providers see a sign-in that changes after the status check. Codex has a consequence the Claude
+Code provider lacks: the run's pinned ChatGPT policy logs out, deleting the replacement sign-in
+(hst-33). That consequence is Codex-specific and on the plan's owner list (item 6).
