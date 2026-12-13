@@ -135,7 +135,10 @@ runs Claude Code. It is kept apart by the same means: the CLI's own switches, pr
 removed, a fresh working folder, one turn with no session saved, and a subscription sign-in check.
 `CODEX_HOME` is passed on if set, but no separate Codex home is needed. `codex login status` and
 `codex debug models` have no `--ignore-user-config`, so they read the account's `config.toml`; game
-turns do not.
+turns do not. The model list is therefore fetched with the turn's provider pins and OpenAI's default
+ChatGPT address, so a provider or address set there is not used. A `model_catalog_json` set there
+cannot be overridden: that file becomes the catalog game turns use, its instruction templates
+included (see the hosting plan's owner list).
 
 Some of the account's own Codex setup still reaches every game turn. Codex sends the model the
 `AGENTS.override.md` (or else the `AGENTS.md`) in the account's Codex home (`CODEX_HOME`, by default

@@ -14,6 +14,7 @@ Provenance, dispositions and the owner list are in `.agents/review/production-ho
 |---|---|---|---|---|---|
 | hst-31 | LOW | The hidden-folder test no longer caught the skip's removal | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-30 | MEDIUM | Personal-access-token and access-token sign-ins were reported as a rejected configuration | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-26 | HIGH | The account's configuration reached authenticated catalog discovery | `[~]` destination pinned; static-catalog half on the owner list; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 
 ## Codereview — Fable's review of H7's application (2026-12-12)
 

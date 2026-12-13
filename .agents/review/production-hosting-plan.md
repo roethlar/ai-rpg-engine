@@ -1703,3 +1703,10 @@ to `rust-v0.165.0`. Verdict: not acceptable.
     `SUBSCRIPTION_AUTH_REQUIRED`, naming the sign-in, instead of reading as a
     rejected configuration. Subscription-only stays. The test fails without
     the recognition.
+  - **hst-26 (N1, HIGH), admitted, partly fixed.** `debug models` reads
+    the account's `config.toml`. Its catalog request now gets the
+    generation's provider pins and the default ChatGPT address, so the
+    account's credential stays at OpenAI's addresses. The test fails without
+    them. Not fixable by a switch: a `model_catalog_json` there, whose
+    instruction template reached `debug models`' output on 0.174.0 (scratch
+    home, synthetic marker). It is on the owner list.

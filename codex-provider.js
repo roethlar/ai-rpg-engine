@@ -276,6 +276,21 @@ export const CODEX_GENERATION_PINS = Object.freeze([
   '-c', 'openai_base_url=""'
 ]);
 
+/**
+ * hst-26 (Codex's N1): `codex debug models` has no --ignore-user-config, so it
+ * reads the account's own config.toml, and with a ChatGPT sign-in it fetches
+ * the account's catalog with the account's credential. The same provider and
+ * API-base pins as the generation, plus the ChatGPT base URL at 0.165.0's
+ * default (`chatgpt_base_url.unwrap_or("https://chatgpt.com/backend-api/")`),
+ * keep that request at OpenAI's own addresses whatever the account's file
+ * says. A `model_catalog_json` there cannot be unset by `-c`: see the plan's
+ * owner list.
+ */
+export const CODEX_CATALOG_PINS = Object.freeze([
+  ...CODEX_GENERATION_PINS,
+  '-c', 'chatgpt_base_url="https://chatgpt.com/backend-api/"'
+]);
+
 export function codexGenerationArgs({ cwd, catalogPath, model, systemInstruction, skillFiles = [] }) {
   return [
     ...codexExecArgs({ cwd, catalogPath, model, skillFiles }),
@@ -736,7 +751,7 @@ export function codexConfigurationHash({ executable, childEnv, version, catalogJ
 async function loadCatalog({ executable, childEnv, version, run }) {
   const key = installationKey(executable, childEnv, version);
   if (catalogs.has(key)) return catalogs.get(key);
-  const result = await run(['debug', 'models', ...CODEX_CONFIG_SWITCHES]);
+  const result = await run(['debug', 'models', ...CODEX_CONFIG_SWITCHES, ...CODEX_CATALOG_PINS]);
   if (result.exitCode !== 0) {
     throw providerError('Codex model catalog could not be read.', { code: 'CATALOG_INVALID' });
   }

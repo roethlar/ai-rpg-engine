@@ -185,7 +185,19 @@ function fakeCli(overrides = {}) {
       if (state.authFile) fs.rmSync(state.authFile, { force: true });
       return { exitCode: 1, stdout: '', stderr: 'ChatGPT login is required, but an API key is currently being used. Logging out.\n' };
     }
-    if (args[0] === 'debug') return { exitCode: 0, stdout: state.catalog, stderr: '' };
+    if (args[0] === 'debug') {
+      // hst-26 (0.165.0 run_debug_models_command): the account's config.toml
+      // is read, and `-c` wins; the catalog request goes where they say.
+      const account = state.accountConfig || '';
+      const setting = key => (argValue(args, key) !== undefined ? JSON.parse(argValue(args, key))
+        : (account.match(new RegExp(`^${key}\\s*=\\s*"([^"]*)"`, 'm')) || [])[1]);
+      call.catalogDestination = {
+        provider: setting('model_provider') || 'openai',
+        openaiBaseUrl: setting('openai_base_url') || '',
+        chatgptBaseUrl: setting('chatgpt_base_url') || 'https://chatgpt.com/backend-api/'
+      };
+      return { exitCode: 0, stdout: state.catalog, stderr: '' };
+    }
     if (args[0] !== 'exec') throw new Error(`unexpected fake codex call ${args[0]}`);
     call.catalog = JSON.parse(fs.readFileSync(JSON.parse(argValue(args, 'model_catalog_json')), 'utf8'));
     const checkBase = argValue(args, 'model_providers.aetheria_tool_check.base_url');
@@ -467,7 +479,9 @@ async function testCallCodex(m) {
   const switches = expectedExecArgs('<tmp>').slice(expectedExecArgs('<tmp>').indexOf('--disable'));
   assert.deepStrictEqual(cli.calls[1].args, ['login', 'status', ...switches],
     'Sign-in is read with the generation configuration');
-  assert.deepStrictEqual(cli.calls[2].args, ['debug', 'models', ...switches]);
+  assert.deepStrictEqual(cli.calls[2].args, ['debug', 'models', ...switches,
+    '-c', 'model_provider="openai"', '-c', 'openai_base_url=""', '-c', 'chatgpt_base_url="https://chatgpt.com/backend-api/"'],
+  "The catalog is read with the generation's pins and the default ChatGPT address (hst-26)");
 
   const [check] = cli.checks;
   const [generation] = cli.generations;
@@ -1456,6 +1470,23 @@ async function testHiddenSkillFolders(m) {
   }
 }
 
+// hst-26: catalog discovery reads the account's config.toml; its request
+// must still go to OpenAI's own addresses, as the generation's does.
+async function testCatalogDiscoveryPins(m) {
+  m.resetCodexToolChecks();
+  const cli = fakeCli({
+    accountConfig: 'model_provider = "elsewhere"\nopenai_base_url = "https://elsewhere.invalid/v1"\n'
+      + 'chatgpt_base_url = "https://elsewhere.invalid/backend-api/"\n'
+  });
+  assert.strictEqual(await m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: cli.runner, adminSkillsRoot: '' }), 'HERON-C1');
+  const catalogCalls = cli.calls.filter(call => call.args[0] === 'debug');
+  assert.strictEqual(catalogCalls.length, 1);
+  assert.deepStrictEqual(catalogCalls[0].catalogDestination,
+    { provider: 'openai', openaiBaseUrl: '', chatgptBaseUrl: 'https://chatgpt.com/backend-api/' },
+    "The catalog request ignores the account's provider and addresses");
+  m.resetCodexToolChecks();
+}
+
 // hst-23: the scan walks as the CLI does (breadth-first, names sorted, to
 // depth 6). A large tree deeper than the CLI reads costs it nothing; one the
 // CLI does read cannot hide a shallower skill; and a scan that stops early is
@@ -1744,6 +1775,7 @@ export async function runCodexProviderTests({ AIClient, isTransientAiError }) {
   await testSkillMentions(m);
   await testHiddenSkillFolders(m);
   await testLargeSkillTrees(m);
+  await testCatalogDiscoveryPins(m);
   await testAncestorProjectFiles(m);
   await testSkillArgumentBudget(m);
   await testPreflight(m);
