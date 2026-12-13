@@ -822,13 +822,41 @@ export async function codexConfigFingerprint(childEnv, systemConfigFiles = SYSTE
     }
   }
   for (const file of await managedCloudBundleFiles(childEnv)) {
+    let bytes;
     try {
-      hash.update(`${file}\u0000${sha256(await readFile(file))}\u0000`);
+      bytes = await readFile(file);
     } catch (error) {
       hash.update(`${file}\u0000unreadable\u0000`);
+      continue;
     }
+    hash.update(`${file}\u0000${cloudBundleDigest(bytes)}\u0000`);
   }
   return hash.digest('hex');
+}
+
+// hst-34 (Codex's P3): the CLI renews its signed cache with a new cached_at,
+// expires_at and signature even when the policy is unchanged (0.165.0
+// cloud-config/src/cache.rs). The policy and the account it belongs to
+// decide; data that is not that shape is compared byte for byte.
+function cloudBundleDigest(bytes) {
+  let file;
+  try {
+    file = JSON.parse(bytes.toString('utf8'));
+  } catch (error) {
+    return `malformed:${sha256(bytes)}`;
+  }
+  const payload = file?.signed_payload;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return `malformed:${sha256(bytes)}`;
+  const { cached_at: _cachedAt, expires_at: _expiresAt, ...policy } = payload;
+  return `policy:${sha256(Buffer.from(canonicalJson(policy)))}`;
+}
+
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
 }
 
 async function managedCloudBundleFiles(childEnv) {

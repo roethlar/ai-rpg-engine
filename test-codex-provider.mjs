@@ -758,6 +758,36 @@ async function testSystemConfig(m) {
     await assert.rejects(m.callCodex({ prompt: 'x', model: 'fake-sol', env: managedEnv, runner: during.runner, ...options }),
       error => error.code === 'CONFIG_CHANGED', 'A cloud bundle no longer hides a local change made during the call');
     fs.rmSync(systemFile);
+
+    // hst-34 (Codex's P3): the CLI renewing its signed cache (new times and
+    // signature, same policy) is no change; a different policy is.
+    const cacheFile = path.join(codexHome, 'cloud-config-bundle-cache.json');
+    const cache = (cachedAt, signature, bundle) => JSON.stringify({
+      signed_payload: { version: 1, cached_at: cachedAt, expires_at: `${cachedAt}+1h`, chatgpt_user_id: 'user-synthetic', account_id: 'account-synthetic', bundle },
+      signature
+    });
+    fs.writeFileSync(cacheFile, cache('t1', 'sig-1', { requirements: 'allowed_login_methods = ["chatgpt"]' }));
+    const renewal = fakeCli();
+    renewal.generation = () => {
+      fs.writeFileSync(cacheFile, cache('t2', 'sig-2', { requirements: 'allowed_login_methods = ["chatgpt"]' }));
+      return { exitCode: 0, stdout: stream('success.jsonl'), stderr: '' };
+    };
+    assert.strictEqual(await m.callCodex({ prompt: 'x', model: 'fake-sol', env: managedEnv, runner: renewal.runner, ...options }), 'HERON-C1',
+      'A renewal that changes only its times and signature keeps the reply');
+    const policyChange = fakeCli();
+    policyChange.generation = () => {
+      fs.writeFileSync(cacheFile, cache('t3', 'sig-3', { requirements: 'forced_chatgpt_workspace_id = "ws-synthetic"' }));
+      return { exitCode: 0, stdout: stream('success.jsonl'), stderr: '' };
+    };
+    await assert.rejects(m.callCodex({ prompt: 'x', model: 'fake-sol', env: managedEnv, runner: policyChange.runner, ...options }),
+      error => error.code === 'CONFIG_CHANGED', 'A different cloud policy during the call is a change');
+    const malformed = fakeCli();
+    malformed.generation = () => {
+      fs.writeFileSync(cacheFile, 'not json');
+      return { exitCode: 0, stdout: stream('success.jsonl'), stderr: '' };
+    };
+    await assert.rejects(m.callCodex({ prompt: 'x', model: 'fake-sol', env: managedEnv, runner: malformed.runner, ...options }),
+      error => error.code === 'CONFIG_CHANGED', 'A cache turned malformed during the call is a change');
   } finally {
     m.resetCodexToolChecks();
     fs.rmSync(dir, { recursive: true, force: true });

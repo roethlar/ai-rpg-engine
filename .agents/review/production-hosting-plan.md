@@ -1832,3 +1832,10 @@ pinned to `rust-v0.165.0`. Verdict: not acceptable.
     after the last probe of a call (the second one included) and after each
     host-check probe. The second-probe ordering is exercised, and each
     placement fails its test when undone.
+  - **hst-34 (P3, MEDIUM), admitted, fixed.** A well-formed cloud cache is
+    compared by its policy and identity, without `cached_at`, `expires_at`
+    and the signature. Malformed data is compared byte for byte, and
+    unreadable data is marked as such. A metadata-only renewal keeps the
+    reply; a policy change, or a cache turned malformed, does not. Raw
+    hashing fails the renewal case. Not on the target today: no bundle is
+    cached there.
