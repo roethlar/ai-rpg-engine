@@ -4,7 +4,7 @@
 against Claude Code, which turns every skill off with one switch; the other half is an accepted
 residual.
 
-**Status**: Partly fixed under H7 (not re-reviewed). The hidden-folder half is fixed. A skill installed
+**Status**: Hidden-folder half fixed. The install-during-probe half is partly fixed by hst-29, after Codex's third confirmation; its remaining instant is on the plan's owner list. Not re-reviewed
 during a cold probe is an accepted residual: the owner's own Codex files changing between the check
 and the turn.
 
@@ -60,3 +60,12 @@ entries is found, and nothing inside that folder is". Restored, the suite passes
 ## Reviewer comments
 
 Reviewer: codex / gpt-6.2-astra / xhigh / not stated — `codereview` second confirmation, read-only, over `542376b..dd708cf`, reviewed SHA `dd708cf030a8b210b0f01d909ee7b9bb54091e9e`, 2026-12-12 19:29:56–19:39:16 UTC, dispatched by the orchestrating session; citations pinned to `rust-v0.165.0`. It ran neither the suite nor `codex`.
+
+## Corrected after Codex's third confirmation
+
+Codex disputed the install-during-probe half, and the evidence agrees. The Claude Code provider turns all
+skills off on the generation command, so a skill installed after its check cannot be selected. For
+Codex this is now fixed for the probe (hst-29: a changed listing ends the call and the retry turns the
+skill off). What remains is a skill installed in the instant after that comparison, and it is on the
+plan's owner list. Codex also found that the hidden-folder test no longer caught removal (hst-31,
+fixed).

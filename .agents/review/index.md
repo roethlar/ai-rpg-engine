@@ -12,12 +12,12 @@ Provenance, dispositions and the owner list are in `.agents/review/production-ho
 
 | ID | Severity | Impact (one line) | Status | Branch | Reviewer |
 |---|---|---|---|---|---|
-| hst-31 | LOW | The hidden-folder test no longer caught the skip's removal | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
-| hst-30 | MEDIUM | Personal-access-token and access-token sign-ins were reported as a rejected configuration | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-26 | HIGH | The account's configuration reached authenticated catalog discovery | `[~]` destination pinned; static-catalog half on the owner list; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
-| hst-29 | MEDIUM | Two account-file races were recorded as exposures the Claude Code provider shares | `[~]` skill half fixed; the remaining skill and `.env` intervals on the owner list; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-27 | HIGH | A cached managed-cloud bundle hid local configuration changes during a call | `[~]` local detection fixed; check-to-launch interval on the owner list; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-28 | HIGH | The policy disposition understated the cost to the owner's stored login | `[~]` policy re-checked before every check; matcher kept (parse not small); race and false refusals on the owner list; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-29 | MEDIUM | Two account-file races were recorded as exposures the Claude Code provider shares | `[~]` skill half fixed; the remaining skill and `.env` intervals on the owner list; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-30 | MEDIUM | Personal-access-token and access-token sign-ins were reported as a rejected configuration | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-31 | LOW | The hidden-folder test no longer caught the skip's removal | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 
 ## Codereview — Fable's review of H7's application (2026-12-12)
 
@@ -41,13 +41,13 @@ dispositions and the assessment of the owner's question are in `.agents/review/p
 | ID | Severity | Impact (one line) | Status | Branch | Reviewer |
 |---|---|---|---|---|---|
 | hst-15 | HIGH | The legacy managed layer can redirect authenticated generation | `[x]` accepted residual under H7 (machine-wide managed settings); not fixed | none | codex/gpt-6.2-astra/xhigh |
-| hst-16 | HIGH | Policy is matched as text, not parsed as TOML | `[x]` under H7: misses accepted; matcher kept with its narrow false refusals (flagged); not fixed | none | codex/gpt-6.2-astra/xhigh |
-| hst-17 | HIGH | A changed configuration can become the baseline without the policy guard | `[x]` accepted residual under H7 (machine-wide change mid-call, cloud bundles); not fixed | none | codex/gpt-6.2-astra/xhigh |
-| hst-18 | HIGH | A selectable skill can escape both the exclusions and the omission count | `[~]` hidden-folder half fixed under H7; the install-during-probe half an accepted residual; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-16 | HIGH | Policy is matched as text, not parsed as TOML | `[~]` false refusals and login race on the owner list (hst-28); misses accepted | none | codex/gpt-6.2-astra/xhigh |
+| hst-17 | HIGH | A changed configuration can become the baseline without the policy guard | `[~]` partly fixed by hst-27 and hst-28; remaining interval on the owner list | none | codex/gpt-6.2-astra/xhigh |
+| hst-18 | HIGH | A selectable skill can escape both the exclusions and the omission count | `[~]` hidden-folder half fixed (test re-tightened, hst-31); install-during-probe partly fixed (hst-29), remaining instant on the owner list | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-19 | MEDIUM | The host check gave all models one game turn's deadline | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
-| hst-20 | MEDIUM | Large skill inventories block the event loop | `[x]` accepted residual under H7 (a cost of the built exclusions); not fixed | none | codex/gpt-6.2-astra/xhigh |
+| hst-20 | MEDIUM | Large skill inventories block the event loop | `[x]` accepted implementation cost, Codex-specific (not shared) | none | codex/gpt-6.2-astra/xhigh |
 | hst-21 | HIGH | Skills above the working folder (under `/tmp`) reach game turns | `[~]` fixed under H7 (Claude Code is not exposed); not re-reviewed | `master` | implementing agent |
-| hst-22 | MEDIUM | Under H7 the account's AGENTS.md reaches every Codex turn; no switch keeps it out | `[ ]` open: no fix within H7; with the owner, with the over-budget skills; absent on the target host today | none | implementing agent |
+| hst-22 | MEDIUM | Under H7 the account's AGENTS.md reaches every Codex turn; no switch keeps it out | `[ ]` open: on the owner list; absent on the target host today | none | implementing agent |
 
 ## Codereview — Codex over the hosting work, A0–A5 (2026-12-12)
 
@@ -58,10 +58,10 @@ Review.
 | ID | Severity | Impact (one line) | Status | Branch | Reviewer |
 |---|---|---|---|---|---|
 | hst-6 | HIGH | The tool check hid `image_gen`, which the real ChatGPT provider offers | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
-| hst-7 | HIGH | A stored tool-check pass outlives a change to the system configuration the CLI loads | `[x]` partly closed by Codex's second confirmation; residual accepted under H7 | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-7 | HIGH | A stored tool-check pass outlives a change to the system configuration the CLI loads | `[~]` residual Codex-specific (Codex's third confirmation): hst-27 and the owner list | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-8 | HIGH | The native CLI loads the Codex home's `.env` past the provider's environment filter | `[~]` partly closed by Codex's second confirmation; under H7 the unset-home residual is fixed, the late-`.env` one accepted; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-9 | HIGH | A player's `$name` can pull an installed skill's whole SKILL.md into the turn | `[~]` partly closed by Codex's second confirmation; residual is hst-18 (half fixed, half accepted under H7) | `master` | codex/gpt-6.2-astra/xhigh |
-| hst-10 | HIGH | The sign-in check and the generation could read different credential stores | `[x]` partly closed by Codex's second confirmation; residual accepted under H7 | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-10 | HIGH | The sign-in check and the generation could read different credential stores | `[x]` corrected with hst-30: steady state refused; a sign-in changing after the check is shared with Claude Code | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-11 | HIGH | A passing subscription check could send the game turn through another provider | `[x]` partly closed by Codex's second confirmation; residual is hst-15, accepted under H7 | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-12 | HIGH | An inherited login policy could make a run delete the account's stored login | `[x]` partly closed by Codex's second confirmation; residuals are hst-16 and hst-17, handled under H7 | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-13 | HIGH | The documented host check bypassed the guards and could certify an unusable deployment | `[x]` closed by Codex's second confirmation, for the recipe bypass | `master` | codex/gpt-6.2-astra/xhigh |

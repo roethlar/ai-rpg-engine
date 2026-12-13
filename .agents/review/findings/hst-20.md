@@ -2,7 +2,7 @@
 
 **Severity**: MEDIUM (as raised by the reviewer); accepted under H7: a cost of the built exclusions, not an isolation gap
 
-**Status**: Accepted residual under H7 (not fixed)
+**Status**: Accepted implementation cost (not fixed); corrected after Codex's third confirmation: Codex-specific, not shared
 
 **Branch**: — (no work yet)
 
@@ -27,3 +27,10 @@ isolation. Fitting is quadratic in the number of skills: each fit re-encodes the
 skill, and a turn fits twice. That is negligible at the inventory sizes the README asks for, and
 heavy only near the argument budget (about a thousand skills). Since hst-18, hidden folders such as
 a `.git` no longer count. H7 keeps built safeguards and adds no machinery, so it stays as built.
+
+## Corrected after Codex's third confirmation
+
+Codex disputed "shared": the Claude Code provider passes one fixed switch and has no such cost. That
+is right, and the plan's summary is qualified. The disposition stands as an accepted implementation
+cost of the per-path exclusions, not a parity residual. On the target host (5 skills) it is
+negligible.

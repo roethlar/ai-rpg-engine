@@ -2,7 +2,7 @@
 
 **Severity**: HIGH (as raised by the reviewer); accepted under H7: machine-wide settings changing between check and turn, and enterprise cloud bundles
 
-**Status**: Accepted residual under H7 (not fixed)
+**Status**: Corrected after Codex's third confirmation: partly fixed by hst-27 and hst-28; the remaining interval is on the plan's owner list
 
 **Branch**: — (no work yet)
 
@@ -26,3 +26,11 @@ The failure needs a machine-wide Codex file edited during a call, or an enterpri
 bundle, which nulls the local digest. H7 accepts both. The Claude Code provider checks its managed
 settings neither at the start of a call nor during it. The policy check at session open and the
 fingerprints stay, as built.
+
+## Corrected after Codex's third confirmation
+
+Codex disputed this, and the evidence agrees. For tool delivery, the Claude Code provider's switches act
+on the generation itself (hst-27). For login removal, a policy changing after status is Codex-specific
+(hst-28). What is fixed: the fingerprint no longer goes `null` under a cloud bundle (hst-27), and the
+policy is checked again before a new fingerprint's probe (hst-28). The interval between the last check
+and the CLI's start is on the plan's owner list.

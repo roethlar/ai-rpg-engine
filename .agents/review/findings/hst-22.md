@@ -4,7 +4,7 @@
 every game turn, where they can steer the narration and be repeated to the table. The Claude Code
 provider keeps the account's CLAUDE.md out.
 
-**Status**: Open: no fix within H7; with the owner, together with the over-budget skills.
+**Status**: Open: on the plan's owner list (item 1), with the other Codex-specific gaps.
 
 **Branch**: — (no work)
 

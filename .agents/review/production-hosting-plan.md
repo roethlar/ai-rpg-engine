@@ -1592,9 +1592,11 @@ implementing agent decided each item on evidence, without live turns (still
   stays: under H7 a `.env` in the owner's own Codex home makes Codex
   unavailable until it moves, which is how H7's "API-key and endpoint
   variables removed" holds without reading the file.
-- **Accepted residuals, not fixed** (each finding records its reason). Each
-  asks for guarding beyond the Claude Code provider's, which reads Claude
-  Code's managed and server-managed settings whatever its switches say:
+- **Accepted residuals, not fixed** (each finding records its reason;
+  qualified after Codex's third confirmation, below: only hst-11 and hst-15
+  held as shared). Each was judged to ask for guarding beyond the Claude
+  Code provider's, which reads Claude Code's managed and server-managed
+  settings whatever its switches say:
   - hst-15 (and hst-11's residual): the legacy `managed_config.toml`
     outranks the pins. Machine-wide managed settings.
   - hst-17 (and part of hst-12's residual): a machine-wide file edited
@@ -1634,6 +1636,7 @@ Fable (`claude-fable-5-2`) ran `codereview` over `ae367b4..e698eba`, read-only,
 22:51–23:10 UTC. The orchestrating session dispatched it. It ran the suite and the guard proofs
 in exports, but no `codex` and no live call. It confirmed that the three fixes close their
 failures on 0.165.0's source, that each new test bites, and that every accepted residual is one
+(a claim qualified by Codex's third confirmation, below)
 the Claude Code provider shares. It found two defects, triaged by the implementing agent:
 
 - **hst-23 (MEDIUM; Fable's finding 1), admitted, fixed.** A large tree
@@ -1742,3 +1745,73 @@ to `rust-v0.165.0`. Verdict: not acceptable.
     `CODEX_HOME` both unset; it fails when the fallback needs `CODEX_HOME`.
     Its late-`.env` residual is Codex-specific, not shared, and is on the
     owner list (hst-29).
+- **The disputed parity judgments**, answered on the evidence:
+  - hst-7 and hst-17 (tool delivery): Codex is right. The Claude Code
+    provider empties its tools on the generation command, and Codex relies
+    on its probe. Fixed where small (hst-27, hst-28); the interval before
+    the CLI's start is on the owner list.
+  - hst-10: Codex is right that steady state refuses those sign-ins (hst-30).
+    A sign-in changing after the check stays shared: the Claude Code
+    provider's generation also uses whatever sign-in is there by then.
+  - hst-16: Codex is right about the false refusals and the login removal.
+    Both are on the owner list. Respelled keys stay accepted (machine-wide,
+    as hst-15).
+  - hst-20: Codex is right that it is not shared. It stands as an accepted
+    implementation cost.
+  - hst-8's late `.env` and hst-18's install during the probe: Codex is
+    right. hst-29 fixes the probe case; both remaining instants are on the
+    owner list.
+  - hst-11 and hst-15 were upheld.
+- **Record corrections:** hst-21 (the bare `--version` gets no switch);
+  hst-23 (coverage claim narrowed, wording fixed in code); hst-8 (both-unset
+  case now tested); the summary claims above qualified.
+
+#### The owner list: Codex-specific gaps under H7
+
+Each item is a way Codex game turns stay less isolated than Claude Code's
+after every small fix. Only a Codex home of the service's own (H7 ruled one
+out) or refusing Codex turns while the condition holds (a limit on the
+feature, which is the owner's to choose) would close it. "Target" is the
+target host as the orchestrating session read it on 2026-12-12, without
+reading any credential: Codex 0.165.0, no `/etc/codex`, no `AGENTS.md`,
+`AGENTS.override.md` or `.env` in the account's Codex home, its
+`~/.codex/skills` holding 5 skills in 72 entries, and no `~/.agents/skills`.
+
+1. **The account's instructions (hst-22).** Condition: an `AGENTS.md` or
+   `AGENTS.override.md` in the Codex home. Cost: the owner's coding-agent
+   instructions go into every game turn, where they can steer the narration
+   and be repeated to the table. Target: does not arise (neither file).
+2. **Skills that cannot be turned off (hst-14, hst-23).** Condition: more
+   installed skills than fit about 120 KB of paths (on the order of a
+   thousand), or a skills folder with more than 50,000 visible entries
+   within six levels. Cost: those skills stay selectable by a player's
+   `$name`, which brings the skill's whole `SKILL.md` into the turn; `/admin`
+   and the log say so. Target: does not arise (5 skills, 72 entries).
+3. **The account's static model catalog (hst-26).** Condition: the account's
+   `config.toml` names a `model_catalog_json`. Cost: that file's model list
+   and instruction templates become the catalog game turns use. Target:
+   unknown; the account's `config.toml` was not among the facts read.
+4. **A skill or `.env` appearing just before the CLI starts (hst-29).**
+   Condition: the owner installs a skill, or a `.env` appears in the Codex
+   home, in the instant between the provider's last look and the CLI's
+   start. Cost: for that one turn, a named skill's body can enter the turn.
+   A `.env`'s variables (an API key or endpoint) apply to that run, and its
+   reply is discarded afterwards. Target: needs a concurrent change; no
+   `.env` today.
+5. **A tool arriving just before the CLI starts (hst-27; H5).** Condition: a
+   machine-wide Codex configuration, or an enterprise cloud bundle the CLI
+   refreshes at start, adds a tool (an MCP server, say) between the last
+   check and the CLI's start. Cost: that tool can reach the model in that
+   turn, against H5, and discarding the reply cannot undo a tool call. Target:
+   does not arise (no `/etc/codex`; a cloud bundle needs a business,
+   education or enterprise plan, not among the facts read).
+6. **Login removal (hst-28).** Condition: a machine-wide or cloud-bundle
+   login or workspace policy appears after the last check, before `exec`
+   starts. Cost: `exec` deletes the owner's stored ChatGPT sign-in, shared
+   with the owner's own Codex use, and the owner must sign in again. Target:
+   does not arise (no `/etc/codex`).
+7. **False refusals of the policy matcher (hst-16, hst-28).** Condition: a
+   machine-wide Codex file names one of the policy keys in an inline
+   comment, or with a value the pins agree with. Cost: every Codex turn is
+   refused until the file changes; the refusal names the file and key.
+   Target: does not arise (no `/etc/codex`).

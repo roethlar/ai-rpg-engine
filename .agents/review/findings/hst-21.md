@@ -56,7 +56,7 @@ directory.
 
 ## Approach
 
-One more switch on every Codex command, `-c project_root_markers=[]`. 0.165.0's three walks all
+One more switch on every Codex command except the bare `--version` (which reads no configuration), `-c project_root_markers=[]`. 0.165.0's three walks all
 read that list: skill roots (`ext/skills/src/host_roots.rs`: an empty list makes the working folder
 the project root), AGENTS.md (`core/src/agents_md.rs`: "An empty marker list disables parent
 traversal") and the project configuration layers (`config/src/loader/mod.rs`: no marker, so the
@@ -88,3 +88,7 @@ planted skill reaches the turn". Restored, the suite passes.
 
 Found by the implementing agent, 2026-12-12, during the assessment the orchestrating session asked
 for. Held for the owner, then fixed under H7. Not reviewed.
+
+Codex's third confirmation closed this for the ancestor-file failure. It corrected one point: the
+bare `--version` does not get the switch. It also noted that a managed layer can still override the
+switch, which is machine-wide managed configuration (hst-15).

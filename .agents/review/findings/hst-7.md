@@ -3,7 +3,7 @@
 **Severity**: HIGH — after a pass, a change to the system configuration could add a tool to every
 later turn while the provider (and `/admin`) kept reporting the pass, breaking H5.
 
-**Status**: Partly closed by Codex's second confirmation (`542376b..dd708cf`); its residual is an accepted residual under H7 (not fixed)
+**Status**: Partly closed by Codex's second confirmation; corrected after its third: the residual is Codex-specific, handled by hst-27 and the plan's owner list
 
 **Branch**: `master` (one finding per commit)
 
@@ -117,3 +117,13 @@ bundle cache nulls the local digest. H7 accepts both: machine-wide settings chan
 and turn, and enterprise cloud bundles. The Claude Code provider guards neither; Claude Code reads
 its managed and server-managed settings whatever its switches say. The fingerprint and its
 re-checks stay, as built.
+
+## Corrected after Codex's third confirmation
+
+Codex disputed the parity judgment for tool delivery, and the evidence agrees. Both CLIs read managed
+policy, but the Claude Code provider empties its tools on the generation command itself (`--tools ''`,
+`--strict-mcp-config` with no servers), and managed MCP servers do not survive that. Codex relies on the
+probe that ran before. Two consequences follow:
+- The `null` fingerprint under a cloud bundle is fixed (hst-27).
+- The interval between the last check and the CLI's start is a Codex-specific H5 gap on the plan's
+  owner list. It is not a shared residual.

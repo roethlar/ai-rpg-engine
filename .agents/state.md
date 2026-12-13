@@ -90,8 +90,23 @@ to `docs/history/state-archive.md`.
   the orchestrating session, no credential read) neither arises: Codex 0.165.0, no `/etc/codex`,
   no `AGENTS.md`, `AGENTS.override.md` or `.env` in the account's Codex home, and 5 skills.
 
-  Next: Codex's confirmation of the fixes; the owner's answer on hst-22 and the over-budget skills
-  (asked by the orchestrating session). Then phase 2, which includes running `codexPreflight` on
+  Codex's third confirmation (`ae367b4..c4ecc9f`) was not acceptable. It closed hst-21, hst-8,
+  hst-23, hst-24 and hst-25, disputed several H7 parity judgments, and raised N1–N6 (hst-26 to
+  hst-31). Handled, one commit each, not re-reviewed:
+  - fixed: hst-26 (catalog discovery pinned to OpenAI's addresses), hst-27 (local change
+    detection under a cloud bundle), hst-28 (policy re-checked before every tool check),
+    hst-29 (a skill installed during the check ends the call), hst-30 (personal-access-token and
+    access-token sign-ins refused by name), hst-31 (the hidden-folder test tightened);
+  - corrected: hst-23's wording and coverage claim, hst-8's test, hst-21's record, and the
+    disputed parity judgments (most were Codex-specific, not shared).
+
+  What no small fix closes is gathered into one owner list of seven Codex-specific gaps, each
+  with its condition and cost (the plan's Review, "The owner list"). On the target host today,
+  none arises, except that whether the account's `config.toml` names a `model_catalog_json` is
+  unknown.
+
+  Next: Codex's confirmation of these fixes, and the owner's one decision on the list (put to the
+  owner by the orchestrating session). Then phase 2, which includes running `codexPreflight` on
   the host's own CLI (0.165.0) before players use it.
   The 2026-12-12 decision records the key-rights auth workstream as
   next. The host side lives in the owner's private host-configuration repository, never here

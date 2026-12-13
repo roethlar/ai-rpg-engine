@@ -2,7 +2,7 @@
 
 **Severity**: HIGH (as raised by the reviewer); its misses accepted under H7: machine-wide settings
 
-**Status**: Under H7: the misses are accepted residuals, and the matcher is kept with its narrow false refusals (flagged to the orchestrating session); not fixed
+**Status**: Corrected after Codex's third confirmation: the misses stay accepted (machine-wide); the false refusals and the login-removal race are on the plan's owner list (hst-28)
 
 **Branch**: — (no work yet)
 
@@ -33,3 +33,13 @@ Reviewer: codex / gpt-6.2-astra / xhigh / not stated — `codereview` second con
   the value). Second, under H7 the stored login it protects (hst-12: a mismatched policy makes
   `exec` delete it) is the owner's own. A judgment call, flagged: removing the matcher would also be
   consistent with H7.
+
+## Corrected after Codex's third confirmation
+
+Codex disputed this, and the evidence agrees. The Claude Code provider has no text matcher that refuses
+a comment or a compatible rule, so the false refusals are Codex-specific. Codex's organisation-policy
+path can also remove the stored login, where Claude Code's documented mismatch exits at start. That is
+hst-28: the policy is now re-checked before every tool check. A sound TOML parse is not small, so the
+matcher stays. Its false refusals, and the remaining login-removal race, are on the plan's owner list.
+Respelled keys that slip past the matcher stay an accepted residual: they are machine-wide policy, the
+same exposure as hst-15, which Codex upheld.
