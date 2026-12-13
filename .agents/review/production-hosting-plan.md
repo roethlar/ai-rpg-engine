@@ -1853,3 +1853,9 @@ pinned to `rust-v0.165.0`. Verdict: not acceptable.
     now records the deletion with an auth file. Dropping the pin would
     send that run out on the API key, against subscription-only. A
     re-check only narrows the window. On the owner list (item 6).
+  - **hst-36 (Codex's note on item 2), fixed.** The skill scan now reads
+    each folder once by its resolved path, as the CLI does. With the CLI's
+    order and a larger allowance, a scan that stops early means the CLI
+    stopped earlier, so on 0.165.0 and 0.174.0 no skill escapes through it.
+    The CLI's 2,000-folder cap cannot hide a folder, so it is not mirrored.
+    The test fails without the deduplication.

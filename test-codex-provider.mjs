@@ -1679,6 +1679,20 @@ async function testLargeSkillTrees(m) {
       'A skill beside a tree of 50,001 entries is found, and the stopped scan counts as one not kept out');
     assert.deepStrictEqual(await m.inspectCodexAccountFiles(wideEnv, ''),
       { agentsMd: false, agentsOverrideMd: false, skills: 2, skillsNotKeptOut: 1, skillsScanIncomplete: 1 });
+    // hst-36: a folder reached again through symlinks is read once, as the
+    // CLI reads it. Three links to one folder of 19,000 entries would
+    // otherwise spend the allowance before a skill the CLI does read.
+    if (process.platform !== 'win32') {
+      const linkHome = path.join(root, 'links');
+      const linkSkills = path.join(linkHome, 'codex-home', 'skills');
+      fill(path.join(linkSkills, 'big'), 19_000);
+      for (const name of ['aa', 'ab', 'ac']) fs.symlinkSync(path.join(linkSkills, 'big'), path.join(linkSkills, name), 'dir');
+      const linkLore = writeSkill(linkSkills, 'lore');
+      const links = await m.listCodexSkillFiles({ ...SERVER_ENV, HOME: path.join(linkHome, 'home'), CODEX_HOME: path.join(linkHome, 'codex-home') }, '');
+      assert.deepStrictEqual([links.paths, links.truncated], [[linkLore], 0],
+        'A folder reached through three symlinks is read once, and the skill after it is found');
+    }
+
     m.resetCodexToolChecks();
     const cli = fakeCli();
     const lines = [];

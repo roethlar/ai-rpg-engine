@@ -16,6 +16,7 @@ not closed, and raised P1–P4 (hst-32 to hst-35). Provenance, dispositions and 
 | hst-33 | HIGH | The owner switching the shared sign-in during a turn deletes the new sign-in | `[ ]` open: no small fix keeps subscription-only; on the owner list; race test records it | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-34 | MEDIUM | A routine renewal of the cloud policy cache counted as a configuration change | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-35 | MEDIUM | The last tool probe could run after the last skill comparison | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-36 | LOW | A folder reached through symlinks was scanned repeatedly and could end the scan early | `[~]` fixed; not re-reviewed | `master` | implementing agent, from Codex's note |
 
 ## Codereview — Codex's third confirmation (2026-12-12)
 

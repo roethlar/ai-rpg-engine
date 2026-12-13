@@ -1010,15 +1010,25 @@ async function isFile(file) {
 }
 
 // Lists SKILL.md files under a skills folder from directory listings alone;
-// no file is opened. It walks in the CLI's own order (exec-server
-// local_file_system.rs at 0.165.0 and 0.174.0: breadth-first, each folder's
-// names sorted, folders read to depth 6), so with its larger allowance it
-// reaches every SKILL.md the CLI does (hst-23). Like the CLI's discovery
-// (HiddenDirectoryPolicy::Skip for every host root), it never looks inside a
-// hidden folder (hst-18). `truncated` says the allowance ran out first.
+// no file is opened. It walks as the CLI's own walk does (exec-server
+// local_file_system.rs at 0.165.0 and 0.174.0): breadth-first, each folder's
+// names sorted, folders read to depth 6, each folder read once by its
+// resolved path (hst-36), hidden folders never entered (hst-18). It counts
+// no more entries than the CLI for the same stretch of that walk, and its
+// allowance (50,000) is larger than the CLI's (20,000), so if it stops
+// first, the CLI has stopped earlier still. The CLI's cap of 2,000 folders
+// is not mirrored: folders past it are read after all the CLI's, so they
+// cannot hide one. `truncated` says the allowance ran out (hst-23); that is
+// reported, conservatively, in case another CLI version walks further.
 async function collectSkillFiles(root, skipTopLevel = new Set()) {
   const found = [];
   let entriesSeen = 0;
+  const visited = new Set();
+  try {
+    visited.add(await realpath(root));
+  } catch (error) {
+    return { found, truncated: false };
+  }
   const queue = [[root, 0]];
   for (let next = 0; next < queue.length; next += 1) {
     const [dir, depth] = queue[next];
@@ -1046,7 +1056,17 @@ async function collectSkillFiles(root, skipTopLevel = new Set()) {
         }
       }
       if (isRegular && entry.name === 'SKILL.md') found.push(full);
-      else if (isDirectory && depth < SKILL_SCAN_DEPTH) queue.push([full, depth + 1]);
+      else if (isDirectory && depth < SKILL_SCAN_DEPTH) {
+        let identity;
+        try {
+          identity = await realpath(full);
+        } catch (error) {
+          continue;
+        }
+        if (visited.has(identity)) continue;
+        visited.add(identity);
+        queue.push([full, depth + 1]);
+      }
     }
   }
   return { found, truncated: false };
