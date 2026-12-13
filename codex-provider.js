@@ -1368,7 +1368,19 @@ export async function codexPreflight({
     }
     try {
       try {
-        const check = await session.check(model);
+        const hadCloudBundle = await hasManagedCloudBundle(session.childEnv);
+        let check;
+        try {
+          check = await session.check(model);
+        } catch (error) {
+          // hst-41 (Codex's T5): on an account with cloud policy, the first
+          // probe can publish the bundle cache, which changes the
+          // fingerprint. One fresh check under the published bundle, with
+          // every guard and the tool check run again; any other change, or
+          // a second one, still fails.
+          if (error?.code !== 'CONFIG_CHANGED' || hadCloudBundle || !(await hasManagedCloudBundle(session.childEnv))) throw error;
+          check = await session.check(model);
+        }
         // hst-35: as a game call does after its last probe.
         await session.requireSameSkills();
         toolChecks.push({ requestedModel: selectedModel(model) || 'default', model: check.model, passed: check.passed, tools: check.tools });

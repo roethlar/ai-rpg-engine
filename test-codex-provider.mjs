@@ -37,6 +37,26 @@ function fakeCatalog(slugs = ['fake-sol', 'fake-astra']) {
   });
 }
 
+// A cloud bundle cache shaped as 0.165.0 writes it (cloud-config/src/cache.rs):
+// a signed payload with RFC 3339 times, the account's identity and the
+// bundle's fragments, and a base64 signature outside it.
+function cloudCache({ cachedAt = '2026-12-13T01:00:00.000000Z', expiresAt = '2026-12-13T02:00:00.000000Z', signature = 'c2lnbmF0dXJlLTE=', requirements = [] } = {}) {
+  return JSON.stringify({
+    signed_payload: {
+      version: 1,
+      cached_at: cachedAt,
+      expires_at: expiresAt,
+      chatgpt_user_id: 'user-synthetic',
+      account_id: 'account-synthetic',
+      bundle: {
+        config_toml: { enterprise_managed: [] },
+        requirements_toml: { enterprise_managed: requirements.map((contents, index) => ({ id: `fragment-${index}`, name: 'Synthetic policy', contents })) }
+      }
+    },
+    signature
+  }, null, 2);
+}
+
 function argValue(args, key) {
   const arg = args.find(value => value.startsWith(`${key}=`));
   return arg === undefined ? undefined : arg.slice(key.length + 1);
@@ -1888,6 +1908,34 @@ async function testPreflight(m) {
     await m.callCodex({ ...options, prompt: 'x', runner: turn.runner });
     assert.strictEqual(argValue(cli.checks[0].args, 'skills.config'), argValue(turn.generations[0].args, 'skills.config'),
       'The host check runs the skill configuration a turn runs');
+
+    // hst-41 (Codex's T5): the first probe on an account with cloud policy
+    // publishes the bundle cache. The host check gets one fresh check under
+    // it, guards and tool check included, instead of failing.
+    const cacheFile = path.join(codexHome, 'cloud-config-bundle-cache.json');
+    m.resetCodexToolChecks();
+    const first = fakeCli({ duringCheck: () => { if (!fs.existsSync(cacheFile)) fs.writeFileSync(cacheFile, cloudCache()); } });
+    const firstReport = await m.codexPreflight({ ...options, runner: first.runner });
+    assert.deepStrictEqual([firstReport.ok, first.checks.length], [true, 2],
+      "The cache's first creation during the probe is followed by one fresh check, which passes");
+    // A renewal is no change (hst-34): no second check.
+    m.resetCodexToolChecks();
+    let renewed = false;
+    const renewal = fakeCli({ duringCheck: () => {
+      if (!renewed) { renewed = true; fs.writeFileSync(cacheFile, cloudCache({ cachedAt: '2026-12-13T02:00:01.000000Z', expiresAt: '2026-12-13T03:00:01.000000Z', signature: 'c2lnbmF0dXJlLTI=' })); }
+    } });
+    const renewalReport = await m.codexPreflight({ ...options, runner: renewal.runner });
+    assert.deepStrictEqual([renewalReport.ok, renewal.checks.length], [true, 1], 'A renewal during the probe needs no second check');
+    // A real policy change while a cache already exists still fails.
+    m.resetCodexToolChecks();
+    let changed = false;
+    const changing = fakeCli({ duringCheck: () => {
+      if (!changed) { changed = true; fs.writeFileSync(cacheFile, cloudCache({ requirements: ['forced_chatgpt_workspace_id = "ws-synthetic"'] })); }
+    } });
+    const changedReport = await m.codexPreflight({ ...options, runner: changing.runner });
+    assert.deepStrictEqual([changedReport.ok, changedReport.toolChecks.map(check => check.error), changing.checks.length], [false, ['CONFIG_CHANGED'], 1],
+      'A policy change in an existing cache during the probe still fails, with no second check');
+    fs.rmSync(cacheFile);
 
     // hst-19: each model gets the deadline a game turn would get, in a session
     // of its own, not what earlier models left of one shared deadline.

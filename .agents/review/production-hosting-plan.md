@@ -1962,3 +1962,7 @@ not acceptable.
     counterexamples are fixtures, and each fails when its part is undone.
     The coverage claim is corrected in the plan, the README, hst-23 and
     hst-36.
+  - **hst-41 (T5, MEDIUM), admitted, fixed.** The host check runs one fresh,
+    fully guarded check when the cloud cache first appears during its
+    probe. A renewal needs none, and a change to an existing cache still
+    fails. Each limit fails its test when undone.
