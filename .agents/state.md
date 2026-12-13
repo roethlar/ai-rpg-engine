@@ -108,15 +108,23 @@ to `docs/history/state-archive.md`.
   - recorded: hst-33, where the owner switching sign-in during a turn deletes the new sign-in, now
     shown in the race test; corrections to hst-8, hst-10, hst-23, hst-28 and hst-30.
 
-  The owner list (the plan's Review, "The owner list") is revised: seven Codex-specific gaps,
-  each with its condition, cost and status on the target host, plus two availability costs.
-  On the target today only concurrent changes by the owner can reach any item: 6c (switching the
-  account's sign-in while a turn runs deletes the new sign-in) and, in a much narrower instant, 4
-  (a skill or `.env` appearing just before the CLI starts).
+  At the owner's request one more round ran on `gpt-6.3-astra` at max (Codex's fifth
+  confirmation, `bb74e2a..6e15952`): not acceptable. It closed P3, P4 and hst-36's aliasing, and
+  raised T1–T6 (hst-37 to hst-42). Handled, one commit each, not re-reviewed:
+  - fixed: hst-37 (the policy re-fingerprinted after the final skill scan), hst-38 (the guard
+    before the catalog request restored), hst-40 (links counted only once they resolve; names
+    sorted as UTF-8), hst-41 (one fresh host check after the cloud cache first appears), hst-42
+    (the cloud cache's shape checked before normalising);
+  - recorded: hst-39, a cloud credential-store requirement (owner list 6e).
 
-  Next: the owner's one decision on the list (put by the orchestrating session), then whether the
-  install waits for another Codex confirmation. Then phase 2, which includes running
-  `codexPreflight` on the host's own CLI (0.165.0) before players use it.
+  The owner list (the plan's Review, "The owner list") is corrected. Each item separates what was
+  observed on the target from what is unknown. The one fact the owner can supply is whether the
+  account's ChatGPT plan receives cloud policy: in 0.165.0, Business, Enterprise, Edu and Sci
+  workspaces do; Free, Go, Plus, Pro and Team do not. On the target today, items 4 and 6c can
+  arise through the owner's own concurrent changes. Items 5, 6a, 6d and 6e depend on that plan.
+
+  Next: the owner's one decision on the list (put by the orchestrating session). Then phase 2,
+  which includes running `codexPreflight` on the host's own CLI (0.165.0) before players use it.
   The 2026-12-12 decision records the key-rights auth workstream as
   next. The host side lives in the owner's private host-configuration repository, never here
   (public mirror). Hosting does not make the game shipped or validated. Open item, not hosting

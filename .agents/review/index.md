@@ -14,6 +14,7 @@ owner list are in `.agents/review/production-hosting-plan.md`, Review.
 |---|---|---|---|---|---|
 | hst-37 | HIGH | The final skill scan sat between the last policy fingerprint and the generation | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.3-astra/max |
 | hst-38 | HIGH | A cold authenticated catalog request could come before the moved policy guard | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.3-astra/max |
+| hst-39 | HIGH | A managed credential-store requirement was missing from the shared-login decision | `[ ]` recorded; on the owner list (6e); target unknown | none | codex/gpt-6.3-astra/max |
 | hst-40 | MEDIUM | A stopped skill scan could still miss a selectable skill (broken links counted, names sorted differently) | `[~]` fixed; coverage claim corrected; not re-reviewed | `master` | codex/gpt-6.3-astra/max |
 | hst-41 | MEDIUM | The cloud cache's first creation failed a host check that would otherwise pass | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.3-astra/max |
 | hst-42 | LOW | The malformed-cache guarantee went beyond what the code did | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.3-astra/max |
@@ -27,11 +28,11 @@ not closed, and raised P1–P4 (hst-32 to hst-35). Provenance, dispositions and 
 
 | ID | Severity | Impact (one line) | Status | Branch | Reviewer |
 |---|---|---|---|---|---|
-| hst-32 | HIGH | A stable workspace-policy difference can delete the owner's ChatGPT login | `[~]` guard bound to the fingerprinted bytes; the stable cloud and local cases on the owner list; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
+| hst-32 | HIGH | A stable workspace-policy difference can delete the owner's ChatGPT login | `[~]` partly closed (Codex's fifth confirmation); its guard order completed by hst-38; the stable cases on the owner list | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-33 | HIGH | The owner switching the shared sign-in during a turn deletes the new sign-in | `[ ]` open: no small fix keeps subscription-only; on the owner list; race test records it | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-34 | MEDIUM | A routine renewal of the cloud policy cache counted as a configuration change | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-35 | MEDIUM | The last tool probe could run after the last skill comparison | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
-| hst-36 | LOW | A folder reached through symlinks was scanned repeatedly and could end the scan early | `[~]` fixed; not re-reviewed | `master` | implementing agent, from Codex's note |
+| hst-36 | LOW | A folder reached through symlinks was scanned repeatedly and could end the scan early | `[~]` aliasing closed by Codex's fifth confirmation; its coverage claim corrected by hst-40 | `master` | implementing agent, from Codex's note |
 
 ## Codereview — Codex's third confirmation (2026-12-12)
 
@@ -77,7 +78,7 @@ dispositions and the assessment of the owner's question are in `.agents/review/p
 | hst-19 | MEDIUM | The host check gave all models one game turn's deadline | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
 | hst-20 | MEDIUM | Large skill inventories block the event loop | `[x]` accepted implementation cost, Codex-specific (not shared) | none | codex/gpt-6.2-astra/xhigh |
 | hst-21 | HIGH | Skills above the working folder (under `/tmp`) reach game turns | `[~]` fixed under H7 (Claude Code is not exposed); not re-reviewed | `master` | implementing agent |
-| hst-22 | MEDIUM | Under H7 the account's AGENTS.md reaches every Codex turn; no switch keeps it out | `[ ]` open: on the owner list; absent on the target host today | none | implementing agent |
+| hst-22 | MEDIUM | Under H7 the account's AGENTS.md reaches every Codex turn; no switch keeps it out | `[ ]` open: owner list item 1; observed absent on the target | none | implementing agent |
 
 ## Codereview — Codex over the hosting work, A0–A5 (2026-12-12)
 
