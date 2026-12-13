@@ -22,6 +22,13 @@ copy and deploys. Reviewed in eleven Codex passes without consensus (the last
 revision unreviewed); the record and its provenance are at the end.
 Later on 2026-12-12 the owner ruled H7: Codex is isolated as Claude Code is
 (below); the two-rules proposal of the Review section is not adopted.
+On 2026-12-13, asked "yes or no: install the game as it stands, on the
+host's Codex 0.177.4?", with the owner list (Phase 2 step, below) and the
+version gap it records, the owner answered "yes". Phase 2 then pushed
+`b2c9a79` to the Gitea copy and the host side installed it; the provider's
+preflight passed on the host in the service's own environment (`ok: true`,
+0.177.4, signed in, no tools for `default` and `gpt-6.3-astra`). The
+install's record is in the host repository.
 
 **Where the host side lives.** Choosing the server, its account, service unit,
 data location, backups, upgrade scripts, root steps and the portal entry is
