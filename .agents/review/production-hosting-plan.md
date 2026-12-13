@@ -1710,3 +1710,10 @@ to `rust-v0.165.0`. Verdict: not acceptable.
     them. Not fixable by a switch: a `model_catalog_json` there, whose
     instruction template reached `debug models`' output on 0.174.0 (scratch
     home, synthetic marker). It is on the owner list.
+  - **hst-29 (N4, MEDIUM), admitted, partly fixed.** The skill listing
+    taken after the check is now compared with the session's. A skill
+    installed during the check ends the call as `CONFIG_CHANGED`, and
+    AIClient's one retry turns it off. The test fails without the
+    comparison. Codex-specific and on the owner list: a skill installed
+    after that comparison, and a `.env` appearing, in the instant before
+    the CLI starts.

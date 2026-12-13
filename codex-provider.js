@@ -1038,13 +1038,13 @@ export async function listCodexSkillFiles(childEnv, adminSkillsRoot = ADMIN_SKIL
  * counted too; since hst-9 they are turned off for game turns. Existence only:
  * no file is read. Shown, never a reason to refuse a turn.
  */
-export async function inspectCodexAccountFiles(childEnv, adminSkillsRoot = ADMIN_SKILLS_ROOT) {
+export async function inspectCodexAccountFiles(childEnv, adminSkillsRoot = ADMIN_SKILLS_ROOT, listing = null) {
   const codexHome = codexHomeDir(childEnv);
   return {
     agentsMd: codexHome ? await isFile(path.join(codexHome, 'AGENTS.md')) : false,
     agentsOverrideMd: codexHome ? await isFile(path.join(codexHome, 'AGENTS.override.md')) : false,
     ...(await (async () => {
-      const skills = await listCodexSkillFiles(childEnv, adminSkillsRoot);
+      const skills = listing ?? await listCodexSkillFiles(childEnv, adminSkillsRoot);
       return { skills: skills.count, skillsNotKeptOut: fitCodexSkills(skills).omitted };
     })())
   };
@@ -1189,7 +1189,14 @@ export async function callCodex({
     let check = await session.check(model);
     const catalogPath = path.join(cwd, CATALOG_FILE);
     await writeFile(catalogPath, check.catalogJson, { mode: 0o600 });
-    const accountFiles = describeCodexAccountFiles(await inspectCodexAccountFiles(childEnv, adminSkillsRoot));
+    // hst-29 (Codex's N4): a skill installed while the check ran is not among
+    // the exclusions this call checked. The same fresh listing decides: a
+    // change ends the call as a configuration change, which AIClient retries
+    // once, and the retry's session turns the new skill off.
+    const listing = await listCodexSkillFiles(childEnv, adminSkillsRoot);
+    const current = fitCodexSkills(listing);
+    if (current.omitted !== skills.omitted || current.paths.join('\u0000') !== skills.paths.join('\u0000')) throw configChanged();
+    const accountFiles = describeCodexAccountFiles(await inspectCodexAccountFiles(childEnv, adminSkillsRoot, listing));
     if (accountFiles) logger.warn(`[Codex] This call also sends the model ${accountFiles}.`);
     // hst-7: the generation must start on the configuration that was checked.
     // Fingerprint again just before the spawn (checking again once if it

@@ -203,6 +203,7 @@ function fakeCli(overrides = {}) {
     const checkBase = argValue(args, 'model_providers.aetheria_tool_check.base_url');
     if (checkBase) {
       state.checks.push(call);
+      if (state.duringCheck) state.duringCheck(call);
       if (state.probeDelayMs) {
         // A probe that takes probeDelayMs, killed (as the real runner would)
         // when its remaining deadline is shorter.
@@ -1470,6 +1471,36 @@ async function testHiddenSkillFolders(m) {
   }
 }
 
+// hst-29: a skill installed while the tool check runs must not be selectable
+// in that turn; the call ends as a configuration change and the retry turns
+// the new skill off.
+async function testSkillInstalledDuringCheck(m) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-during-'));
+  try {
+    const codexHome = path.join(root, 'codex-home');
+    const writeSkill = name => {
+      fs.mkdirSync(path.join(codexHome, 'skills', name), { recursive: true });
+      fs.writeFileSync(path.join(codexHome, 'skills', name, 'SKILL.md'), `---\nname: ${name}\ndescription: d\n---\nPRIVATE_SKILL_BODY_${name}\n`);
+      return fs.realpathSync(path.join(codexHome, 'skills', name, 'SKILL.md'));
+    };
+    writeSkill('lore');
+    let fresh = '';
+    const env = { ...SERVER_ENV, HOME: path.join(root, 'home'), CODEX_HOME: codexHome };
+    m.resetCodexToolChecks();
+    const cli = fakeCli({ duringCheck: () => { if (!fresh) fresh = writeSkill('fresh'); } });
+    const call = () => m.callCodex({ prompt: 'The player says: $fresh.', env, runner: cli.runner, adminSkillsRoot: '' });
+    await assert.rejects(call(), error => error.code === 'CONFIG_CHANGED' && error.transient === true,
+      'A skill installed during the check ends the call as a configuration change');
+    assert.strictEqual(cli.generations.length, 0, 'No generation runs with the exclusions from before it');
+    assert.strictEqual(await call(), 'HERON-C1', 'The retry runs');
+    assert.ok(argValue(cli.generations[0].args, 'skills.config').includes(JSON.stringify(fresh)), 'and turns the new skill off');
+    assert.strictEqual(JSON.stringify(cli.generations[0].request).includes('PRIVATE_SKILL_BODY'), false);
+  } finally {
+    m.resetCodexToolChecks();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 // hst-26: catalog discovery reads the account's config.toml; its request
 // must still go to OpenAI's own addresses, as the generation's does.
 async function testCatalogDiscoveryPins(m) {
@@ -1776,6 +1807,7 @@ export async function runCodexProviderTests({ AIClient, isTransientAiError }) {
   await testHiddenSkillFolders(m);
   await testLargeSkillTrees(m);
   await testCatalogDiscoveryPins(m);
+  await testSkillInstalledDuringCheck(m);
   await testAncestorProjectFiles(m);
   await testSkillArgumentBudget(m);
   await testPreflight(m);
