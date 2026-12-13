@@ -1064,6 +1064,8 @@ export async function listCodexSkillFiles(childEnv, adminSkillsRoot = ADMIN_SKIL
  * counted too; since hst-9 they are turned off for game turns. Existence only:
  * no file is read. Shown, never a reason to refuse a turn.
  */
+const NO_SKILLS = Object.freeze({ count: 0, paths: [], entries: [], truncated: 0 });
+
 export async function inspectCodexAccountFiles(childEnv, adminSkillsRoot = ADMIN_SKILLS_ROOT, listing = null) {
   const codexHome = codexHomeDir(childEnv);
   return {
@@ -1200,7 +1202,15 @@ async function openCodexSession({ env, runner, logger, systemConfigFiles, adminS
       });
     };
     const fingerprint = () => codexConfigFingerprint(childEnv, systemConfigFiles, skills.paths);
-    return { childEnv, cwd, run, version, skills, check, fingerprint, close };
+    // hst-29, hst-35: called after the last tool check of a call or host
+    // check. A skill installed while a check ran is not among the exclusions
+    // that check covered, so a changed listing ends it as a configuration
+    // change (AIClient retries once; the retry's session turns the skill off).
+    const requireSameSkills = async () => {
+      const current = fitCodexSkills(await listCodexSkillFiles(childEnv, adminSkillsRoot));
+      if (current.omitted !== skills.omitted || current.paths.join('\u0000') !== skills.paths.join('\u0000')) throw configChanged();
+    };
+    return { childEnv, cwd, run, version, skills, check, fingerprint, requireSameSkills, close };
   } catch (error) {
     await close();
     throw error;
@@ -1227,14 +1237,8 @@ export async function callCodex({
     let check = await session.check(model);
     const catalogPath = path.join(cwd, CATALOG_FILE);
     await writeFile(catalogPath, check.catalogJson, { mode: 0o600 });
-    // hst-29 (Codex's N4): a skill installed while the check ran is not among
-    // the exclusions this call checked. The same fresh listing decides: a
-    // change ends the call as a configuration change, which AIClient retries
-    // once, and the retry's session turns the new skill off.
-    const listing = await listCodexSkillFiles(childEnv, adminSkillsRoot);
-    const current = fitCodexSkills(listing);
-    if (current.omitted !== skills.omitted || current.paths.join('\u0000') !== skills.paths.join('\u0000')) throw configChanged();
-    const accountFiles = describeCodexAccountFiles(await inspectCodexAccountFiles(childEnv, adminSkillsRoot, listing));
+    // The notice names instruction files only, so it needs no skill scan.
+    const accountFiles = describeCodexAccountFiles(await inspectCodexAccountFiles(childEnv, adminSkillsRoot, NO_SKILLS));
     if (accountFiles) logger.warn(`[Codex] This call also sends the model ${accountFiles}.`);
     // hst-7: the generation must start on the configuration that was checked.
     // Fingerprint again just before the spawn (checking again once if it
@@ -1245,6 +1249,8 @@ export async function callCodex({
       before = await fingerprint();
       if (before !== check.fingerprint) throw configChanged();
     }
+    // After the last probe of this call, the second one included (hst-35).
+    await session.requireSameSkills();
     if (!check.passed) {
       throw providerError('Codex is unavailable: its tool check found tools offered to the model.', {
         code: 'TOOL_CHECK_FAILED'
@@ -1298,6 +1304,8 @@ export async function codexPreflight({
     try {
       try {
         const check = await session.check(model);
+        // hst-35: as a game call does after its last probe.
+        await session.requireSameSkills();
         toolChecks.push({ requestedModel: selectedModel(model) || 'default', model: check.model, passed: check.passed, tools: check.tools });
       } catch (error) {
         toolChecks.push({ requestedModel: selectedModel(model) || 'default', passed: false, error: error?.code || 'TOOL_CHECK_FAILED' });

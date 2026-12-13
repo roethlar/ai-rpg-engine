@@ -3,6 +3,17 @@
 Current workflow: see the 2026-07-26 cross-harness review decision in `.agents/decisions.md`.
 Per-finding detail: see `.agents/review/findings/<id>.md`.
 
+## Codereview — Codex's fourth confirmation (2026-12-13)
+
+Codex (`gpt-6.2-astra`, xhigh) over `c4ecc9f..bb74e2a`: not acceptable. It closed N5 and N6 (hst-30, hst-31), found N1
+(hst-26) partly closed with its remainder accurately listed, N2 (hst-27) partly closed, and N3 and N4 (hst-28, hst-29)
+not closed, and raised P1–P4 (hst-32 to hst-35). Provenance, dispositions and the owner list are in
+`.agents/review/production-hosting-plan.md`, Review.
+
+| ID | Severity | Impact (one line) | Status | Branch | Reviewer |
+|---|---|---|---|---|---|
+| hst-35 | MEDIUM | The last tool probe could run after the last skill comparison | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.2-astra/xhigh |
+
 ## Codereview — Codex's third confirmation (2026-12-12)
 
 Codex (`gpt-6.2-astra`, xhigh) over `ae367b4..c4ecc9f`: not acceptable. It closed hst-21, hst-8, hst-23, hst-24 and hst-25,

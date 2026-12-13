@@ -1525,6 +1525,33 @@ async function testSkillInstalledDuringCheck(m) {
     assert.strictEqual(await call(), 'HERON-C1', 'The retry runs');
     assert.ok(argValue(cli.generations[0].args, 'skills.config').includes(JSON.stringify(fresh)), 'and turns the new skill off');
     assert.strictEqual(JSON.stringify(cli.generations[0].request).includes('PRIVATE_SKILL_BODY'), false);
+
+    // hst-35 (Codex's P4): the same for the second probe a configuration
+    // change triggers inside one call, after the first comparison point.
+    const systemFile = path.join(root, 'config.toml');
+    const options = { systemConfigFiles: [systemFile], adminSkillsRoot: '' };
+    m.resetCodexToolChecks();
+    let armed = false;
+    let late = '';
+    const second = fakeCli({ duringCheck: () => { if (armed && !late) late = writeSkill('late'); } });
+    const secondCall = logger => m.callCodex({ prompt: 'The player says: $late.', env, runner: second.runner, ...options, logger });
+    assert.strictEqual(await secondCall({ warn: () => {} }), 'HERON-C1', 'A first call stores the check');
+    fs.writeFileSync(path.join(codexHome, 'AGENTS.md'), 'x');
+    const probes = second.checks.length;
+    await assert.rejects(secondCall({ warn: () => { armed = true; fs.writeFileSync(systemFile, '# a harmless change\n'); } }),
+      error => error.code === 'CONFIG_CHANGED', 'A skill installed during the second probe ends the call too');
+    assert.deepStrictEqual([second.checks.length, second.generations.length], [probes + 1, 1],
+      'The second probe ran, and no generation followed it');
+    fs.rmSync(path.join(codexHome, 'AGENTS.md'));
+    fs.rmSync(path.join(codexHome, 'skills', 'late'), { recursive: true });
+
+    // The host check compares after its probe as a game call does.
+    m.resetCodexToolChecks();
+    let preflightSkill = '';
+    const host = fakeCli({ duringCheck: () => { if (!preflightSkill) preflightSkill = writeSkill('during-preflight'); } });
+    const report = await m.codexPreflight({ env, runner: host.runner, ...options });
+    assert.deepStrictEqual([report.ok, report.toolChecks.map(check => check.error)], [false, ['CONFIG_CHANGED']],
+      'A skill installed during the host check fails it, as it would end a game call');
   } finally {
     m.resetCodexToolChecks();
     fs.rmSync(root, { recursive: true, force: true });

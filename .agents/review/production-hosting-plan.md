@@ -1815,3 +1815,20 @@ reading any credential: Codex 0.165.0, no `/etc/codex`, no `AGENTS.md`,
    comment, or with a value the pins agree with. Cost: every Codex turn is
    refused until the file changes; the refusal names the file and key.
    Target: does not arise (no `/etc/codex`).
+
+### Codex's fourth confirmation, 2026-12-13
+
+Codex (`gpt-6.2-astra`, xhigh) ran `codereview`'s confirmation, read-only,
+over `c4ecc9f..bb74e2a`, 2026-12-13 00:39:28–00:50:09 UTC. The orchestrating
+session dispatched it. It ran neither the suite nor `codex`; its citations are
+pinned to `rust-v0.165.0`. Verdict: not acceptable.
+
+- **Its rulings:** N5 and N6 closed. N1 partly closed, with the remainder
+  accurately listed. N2 partly closed (P3). N3 not closed (P1, P2). N4 not
+  closed for every probe (P4).
+- **New findings P1–P4 (hst-32 to hst-35)**, triaged by the implementing
+  agent against the code and the 0.165.0 source:
+  - **hst-35 (P4, MEDIUM), admitted, fixed.** The skill comparison now runs
+    after the last probe of a call (the second one included) and after each
+    host-check probe. The second-probe ordering is exercised, and each
+    placement fails its test when undone.
