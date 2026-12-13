@@ -1846,3 +1846,10 @@ pinned to `rust-v0.165.0`. Verdict: not acceptable.
     concurrent change. Fixed: the policy guard now runs on the bytes its
     check is keyed to, after any cold catalog fetch, and the test fails
     with the old order. Both stable cases are on the owner list (item 6).
+  - **hst-33 (P2, HIGH), admitted, not fixable small.** The owner might
+    switch the shared sign-in to an API key between a turn's status check
+    and its run. That run's pinned ChatGPT policy then logs out, deleting
+    the new sign-in (0.165.0 `enforce_login_restrictions`). The race test
+    now records the deletion with an auth file. Dropping the pin would
+    send that run out on the API key, against subscription-only. A
+    re-check only narrows the window. On the owner list (item 6).

@@ -997,6 +997,31 @@ async function testSignInAndFailures(m) {
   const lastGeneration = raced.calls.at(-1);
   assert.strictEqual(argValue(lastGeneration.args, 'forced_login_method'), '"chatgpt"');
   assert.strictEqual(argValue(lastGeneration.args, 'model_provider'), '"openai"');
+  // hst-33 (Codex's P2), the cost of that refusal, recorded for the owner:
+  // the run's pinned policy makes the CLI log out (0.165.0 auth manager), so
+  // the sign-in the owner has just stored is deleted. An auth file stands in
+  // for the shared store. Characterises a known gap; nothing here fixes it.
+  const raceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-race-'));
+  try {
+    m.resetCodexToolChecks();
+    const authFile = path.join(raceDir, 'auth.json');
+    const switched = fakeCli({ storedLogin: 'chatgpt', authFile });
+    assert.strictEqual(await m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: switched.runner }), 'HERON-C1');
+    const switching = async spec => {
+      const result = await switched.runner(spec);
+      if (spec.args[0] === 'login') {
+        switched.storedLogin = 'api';
+        fs.writeFileSync(authFile, '{"synthetic":"the owner\'s new API-key sign-in"}');
+      }
+      return result;
+    };
+    await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: switching }),
+      error => error.code === 'SUBSCRIPTION_AUTH_REQUIRED');
+    assert.strictEqual(fs.existsSync(authFile), false,
+      "The owner's sign-in stored between the check and the run is deleted by that run (owner list, item 6)");
+  } finally {
+    fs.rmSync(raceDir, { recursive: true, force: true });
+  }
   m.resetCodexToolChecks();
   const notInstalled = fakeCli({ version: 'garbled' });
   await assert.rejects(m.callCodex({ prompt: 'x', env: SERVER_ENV, runner: notInstalled.runner }),
