@@ -3,6 +3,17 @@
 Current workflow: see the 2026-07-26 cross-harness review decision in `.agents/decisions.md`.
 Per-finding detail: see `.agents/review/findings/<id>.md`.
 
+## Codereview — Codex's fifth confirmation, gpt-6.3-astra at max (2026-12-13)
+
+Codex (`gpt-6.3-astra`, max, at the owner's request) over `bb74e2a..6e15952`: not acceptable. It closed P3, P4
+and hst-36's aliasing (hst-34, hst-35, hst-36), found P1 (hst-32) partly closed, P2 (hst-33) open but accurately
+listed and the hst-23 correction partly right, and raised T1–T6 (hst-37 to hst-42). Provenance, dispositions and the
+owner list are in `.agents/review/production-hosting-plan.md`, Review.
+
+| ID | Severity | Impact (one line) | Status | Branch | Reviewer |
+|---|---|---|---|---|---|
+| hst-37 | HIGH | The final skill scan sat between the last policy fingerprint and the generation | `[~]` fixed; not re-reviewed | `master` | codex/gpt-6.3-astra/max |
+
 ## Codereview — Codex's fourth confirmation (2026-12-13)
 
 Codex (`gpt-6.2-astra`, xhigh) over `c4ecc9f..bb74e2a`: not acceptable. It closed N5 and N6 (hst-30, hst-31), found N1

@@ -1304,6 +1304,9 @@ export async function callCodex({
     }
     // After the last probe of this call, the second one included (hst-35).
     await session.requireSameSkills();
+    // hst-37 (Codex's T1): that scan takes time, so the policy the generation
+    // starts under is fingerprinted again after it.
+    if (await fingerprint() !== before) throw configChanged();
     if (!check.passed) {
       throw providerError('Codex is unavailable: its tool check found tools offered to the model.', {
         code: 'TOOL_CHECK_FAILED'

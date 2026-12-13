@@ -1932,3 +1932,21 @@ pinned to `rust-v0.165.0`. Verdict: not acceptable.
   host's new facts. On the target today, only a concurrent change by the
   owner reaches any item: 6c, switching sign-in while a turn runs, and, in a
   much narrower instant, 4.
+
+### Codex's fifth confirmation (gpt-6.3-astra @ max), 2026-12-13
+
+At the owner's request, one more review round ran on a new model: Codex
+(`gpt-6.3-astra`, max effort) ran `codereview`'s confirmation, read-only, over
+`bb74e2a..6e15952`. The orchestrating session dispatched it. It ran neither
+the suite nor `codex`; its citations are pinned to `rust-v0.165.0`. Verdict:
+not acceptable.
+
+- **Its rulings:** P3, P4 and hst-36's aliasing closed. P1 partly closed. P2
+  open but accurately listed. The hst-23 correction partly right. The
+  corrections to hst-8, hst-10, hst-21 and hst-30 supported.
+- **New findings T1–T6 (hst-37 to hst-42)**, checked by the implementing agent
+  against `6e15952` and the 0.165.0 source:
+  - **hst-37 (T1, HIGH), admitted, fixed.** The fingerprint is compared again
+    after the final skill scan, so a policy change during that scan ends the
+    call before the generation. The fixture changes the system file
+    mid-scan and asserts no generation; it fails without the comparison.

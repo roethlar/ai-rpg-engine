@@ -5,6 +5,8 @@
 import assert from 'assert';
 import { EventEmitter } from 'events';
 import fs from 'fs';
+import fsPromises from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -1618,6 +1620,37 @@ async function testSkillInstalledDuringCheck(m) {
     const report = await m.codexPreflight({ env, runner: host.runner, ...options });
     assert.deepStrictEqual([report.ok, report.toolChecks.map(check => check.error)], [false, ['CONFIG_CHANGED']],
       'A skill installed during the host check fails it, as it would end a game call');
+    fs.rmSync(path.join(codexHome, 'skills', 'during-preflight'), { recursive: true });
+
+    // hst-37 (Codex's T1): a system policy that changes while the final skill
+    // scan runs must stop the generation, not only discard its reply.
+    m.resetCodexToolChecks();
+    const finalScan = fakeCli({ systemConfig: systemFile });
+    const finalCall = logger => m.callCodex({ prompt: 'x', env, runner: finalScan.runner, ...options, logger });
+    assert.strictEqual(await finalCall({ warn: () => {} }), 'HERON-C1', 'A first call stores the check');
+    fs.writeFileSync(path.join(codexHome, 'AGENTS.md'), 'x');
+    const skillsRoot = path.join(codexHome, 'skills');
+    const realReaddir = fsPromises.readdir;
+    let armedScan = false;
+    fsPromises.readdir = async (dir, ...rest) => {
+      if (armedScan && String(dir) === skillsRoot) {
+        armedScan = false;
+        fs.writeFileSync(systemFile, '[mcp_servers.helper]\ncommand = "helper"\n');
+      }
+      return realReaddir(dir, ...rest);
+    };
+    syncBuiltinESMExports();
+    try {
+      const generations = finalScan.generations.length;
+      await assert.rejects(finalCall({ warn: () => { armedScan = true; } }), error => error.code === 'CONFIG_CHANGED',
+        'A policy change during the final skill scan ends the call');
+      assert.strictEqual(finalScan.generations.length, generations, 'before any generation');
+    } finally {
+      fsPromises.readdir = realReaddir;
+      syncBuiltinESMExports();
+      fs.rmSync(path.join(codexHome, 'AGENTS.md'), { force: true });
+      fs.rmSync(systemFile, { force: true });
+    }
   } finally {
     m.resetCodexToolChecks();
     fs.rmSync(root, { recursive: true, force: true });
