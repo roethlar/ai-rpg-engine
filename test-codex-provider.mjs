@@ -1703,7 +1703,7 @@ async function testLargeSkillTrees(m) {
     assert.strictEqual(JSON.stringify(cli.generations[0].request).includes('PRIVATE_SKILL_BODY'), false,
       'and naming the skill brings in no SKILL.md');
     assert.deepStrictEqual(lines, [
-      '[Codex] 1 skills folder was too large to scan in full for this call; a skill in the unscanned part could not be turned off.'
+      '[Codex] 1 skills folder was too large to scan in full for this call; a skill in the unscanned part may not be turned off.'
     ], 'A stopped scan is named as such, not as a skill that escaped');
     const { codexStatusText } = await import('./admin/model-registry.js');
     assert.match(codexStatusText({

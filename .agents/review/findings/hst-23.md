@@ -90,3 +90,11 @@ to the CLI's depth, and report a stopped scan through the existing count.
 
 Codex's third confirmation (`ae367b4..c4ecc9f`) closed this for both reported trees and corrected the
 coverage claim and the wording, as recorded above.
+
+## Corrected after Codex's fourth confirmation
+
+The log said a skill in the unscanned part "could not be turned off". It now says "may not be turned
+off", as `/admin` says: the wide fixture's only skill was in fact excluded. The walk's comment no longer
+promises complete CLI coverage. It states what holds since hst-36 (each folder read once): the scan
+counts no more entries than the CLI over the same stretch, and its allowance is larger, so a scan that
+stops early means the CLI stopped earlier.

@@ -1236,7 +1236,7 @@ async function openCodexSession({ env, runner, logger, systemConfigFiles, adminS
     }
     if (skills.incomplete > 0) {
       logger.warn(`[Codex] ${skills.incomplete} skills folder${skills.incomplete === 1 ? ' was' : 's were'} too large to scan in full `
-        + 'for this call; a skill in the unscanned part could not be turned off.');
+        + 'for this call; a skill in the unscanned part may not be turned off.');
     }
     // hst-28 (Codex's N3): every tool check, the second one after a
     // configuration change included, checks the system policy first
