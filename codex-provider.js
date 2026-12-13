@@ -1174,16 +1174,22 @@ async function openCodexSession({ env, runner, logger, systemConfigFiles, adminS
       logger.warn(`[Codex] ${skills.omitted} installed skill${skills.omitted === 1 ? '' : 's'} could not be turned off for this call `
         + '(too many to list); a player naming one would bring its text into the turn.');
     }
-    const check = model => ensureCodexToolCheck({
-      executable,
-      childEnv,
-      version,
-      model,
-      run,
-      makeWorkspace: () => mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-check-')),
-      systemConfigFiles,
-      skillFiles: skills.paths
-    });
+    // hst-28 (Codex's N3): the system policy is checked again before every
+    // tool check, the second one after a configuration change included, so a
+    // changed policy is refused before any probe or generation runs under it.
+    const check = async model => {
+      await requireNoSystemPolicyConflict(systemConfigFiles);
+      return ensureCodexToolCheck({
+        executable,
+        childEnv,
+        version,
+        model,
+        run,
+        makeWorkspace: () => mkdtemp(path.join(os.tmpdir(), 'aetheria-codex-check-')),
+        systemConfigFiles,
+        skillFiles: skills.paths
+      });
+    };
     const fingerprint = () => codexConfigFingerprint(childEnv, systemConfigFiles, skills.paths);
     return { childEnv, cwd, run, version, skills, check, fingerprint, close };
   } catch (error) {

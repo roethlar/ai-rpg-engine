@@ -1724,3 +1724,11 @@ to `rust-v0.165.0`. Verdict: not acceptable.
     wrong for tool delivery: Claude Code enforces an empty tool set on its
     generation command, and Codex relies on the probe. The interval between
     the last look and the CLI's start is on the owner list.
+  - **hst-28 (N3, HIGH), admitted, partly fixed.** The policy guard now
+    runs before every tool check, so a policy that appears after the first
+    check is refused before anything probes or generates under it. The test
+    fails without the re-check. A sound TOML parse is not small (a tokenizer
+    of more than a hundred lines; Node has none), so the matcher stays. On
+    the owner list: its false refusals, and the race in which a policy
+    changes after the last check and `exec` removes the owner's stored
+    sign-in.

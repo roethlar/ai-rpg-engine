@@ -716,6 +716,18 @@ async function testSystemConfig(m) {
     assert.strictEqual(gap.generations.length, 1, 'and no generation ran on the changed configuration');
     fs.rmSync(systemFile);
 
+    // hst-28 (Codex's N3): a login policy appearing after the check is refused
+    // before the second check probes under it (a mismatched policy makes
+    // `exec` remove the stored login).
+    const policyChecks = gap.checks.length;
+    await assert.rejects(m.callCodex({
+      prompt: 'x', model: 'fake-sol', env: gapEnv, runner: gap.runner, ...options,
+      logger: { warn: () => fs.writeFileSync(systemFile, 'forced_chatgpt_workspace_id = "ws-other"\n') }
+    }), error => error.code === 'SYSTEM_POLICY_CONFLICT', 'A policy change after the check is refused before anything runs under it');
+    assert.deepStrictEqual([gap.checks.length, gap.generations.length], [policyChecks, 1],
+      'No probe and no generation ran under the new policy');
+    fs.rmSync(systemFile);
+
     const codexHome = path.join(dir, 'codex-home');
     fs.mkdirSync(codexHome);
     fs.writeFileSync(path.join(codexHome, 'cloud-config-bundle-cache.json'), '{}');
