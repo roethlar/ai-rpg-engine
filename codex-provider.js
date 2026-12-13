@@ -1012,14 +1012,18 @@ async function isFile(file) {
 // Lists SKILL.md files under a skills folder from directory listings alone;
 // no file is opened. It walks as the CLI's own walk does (exec-server
 // local_file_system.rs at 0.165.0 and 0.174.0): breadth-first, each folder's
-// names sorted, folders read to depth 6, each folder read once by its
-// resolved path (hst-36), hidden folders never entered (hst-18). It counts
-// no more entries than the CLI for the same stretch of that walk, and its
-// allowance (50,000) is larger than the CLI's (20,000), so if it stops
-// first, the CLI has stopped earlier still. The CLI's cap of 2,000 folders
-// is not mirrored: folders past it are read after all the CLI's, so they
-// cannot hide one. `truncated` says the allowance ran out (hst-23); that is
-// reported, conservatively, in case another CLI version walks further.
+// names sorted by their UTF-8 bytes (hst-40), folders read to depth 6, each
+// folder read once by its resolved path (hst-36), hidden folders never
+// entered (hst-18). Like the CLI it leaves out broken or inaccessible links
+// before counting (hst-40), and it does not count hidden entries, which the
+// CLI does. So over the same stretch of that walk it counts no more entries
+// than the CLI, and its allowance (50,000) is larger than the CLI's (20,000):
+// as far as that source shows, if it stops first, the CLI has stopped earlier
+// still. Untested edges: file names that are not valid UTF-8, and file
+// systems that report no entry types. The CLI's cap of 2,000 folders is not
+// mirrored: folders past it are read after all the CLI's, so they cannot hide
+// one. `truncated` says the allowance ran out (hst-23), reported
+// conservatively.
 async function collectSkillFiles(root, skipTopLevel = new Set()) {
   const found = [];
   let entriesSeen = 0;
@@ -1034,15 +1038,13 @@ async function collectSkillFiles(root, skipTopLevel = new Set()) {
     const [dir, depth] = queue[next];
     let entries;
     try {
-      entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      entries = (await readdir(dir, { withFileTypes: true }))
+        .sort((a, b) => Buffer.compare(Buffer.from(a.name, 'utf8'), Buffer.from(b.name, 'utf8')));
     } catch (error) {
       continue;
     }
     for (const entry of entries) {
       if (entry.name.startsWith('.')) continue;
-      entriesSeen += 1;
-      if (entriesSeen > SKILL_SCAN_ENTRIES) return { found, truncated: true };
-      if (depth === 0 && skipTopLevel.has(entry.name)) continue;
       const full = path.join(dir, entry.name);
       let isDirectory = entry.isDirectory();
       let isRegular = entry.isFile();
@@ -1055,6 +1057,9 @@ async function collectSkillFiles(root, skipTopLevel = new Set()) {
           continue;
         }
       }
+      entriesSeen += 1;
+      if (entriesSeen > SKILL_SCAN_ENTRIES) return { found, truncated: true };
+      if (depth === 0 && skipTopLevel.has(entry.name)) continue;
       if (isRegular && entry.name === 'SKILL.md') found.push(full);
       else if (isDirectory && depth < SKILL_SCAN_DEPTH) {
         let identity;

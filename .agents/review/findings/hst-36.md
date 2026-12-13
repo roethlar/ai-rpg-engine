@@ -22,7 +22,10 @@ read. In the fixture, three symlinks reach one folder of 19,000 entries: the CLI
 The scan now resolves each folder (`realpath`) and reads it once, the root included, as the CLI does.
 With the CLI's order (hst-23) and this deduplication, the scan counts no more entries than the CLI over
 the same stretch of the walk. Its allowance is larger than the CLI's, so if it stops first, the CLI has
-stopped earlier still, and no skill the CLI loads goes unlisted. That holds for 0.165.0 and 0.174.0. A
+stopped earlier still, and no skill the CLI loads goes unlisted. (Corrected by hst-40: that claim was
+false until the scan also left out broken links before counting and sorted names by UTF-8 bytes, as the
+CLI does. It now holds as far as the 0.165.0 and 0.174.0 source shows, apart from untested edges: names
+that are not valid UTF-8, and file systems that report no entry types.) A
 stopped scan is still reported, conservatively. The 2,000-folder cap is not mirrored: the CLI's walk
 reads the folders past it after all of its own, so they cannot hide one of the CLI's.
 

@@ -1737,6 +1737,27 @@ async function testLargeSkillTrees(m) {
         'A folder reached through three symlinks is read once, and the skill after it is found');
     }
 
+    // hst-40 (Codex's T4): the CLI leaves out broken links before counting,
+    // and sorts names by their UTF-8 bytes; the scan must do both, or it can
+    // stop before a skill the CLI reads.
+    const homeFor = name => ({ ...SERVER_ENV, HOME: path.join(root, name, 'home'), CODEX_HOME: path.join(root, name, 'codex-home') });
+    if (process.platform !== 'win32') {
+      const danglingSkills = path.join(root, 'dangling', 'codex-home', 'skills');
+      fs.mkdirSync(path.join(danglingSkills, 'aaa'), { recursive: true });
+      for (let i = 0; i <= 50_000; i += 1) fs.symlinkSync(path.join(root, 'nowhere', `n${i}`), path.join(danglingSkills, 'aaa', `l${i}`));
+      const danglingLore = writeSkill(danglingSkills, 'lore');
+      const dangling = await m.listCodexSkillFiles(homeFor('dangling'), '');
+      assert.deepStrictEqual([dangling.paths, dangling.truncated], [[danglingLore], 0],
+        'A folder of 50,001 broken links counts nothing, and the skill after it is found');
+    }
+    // U+1F600 sorts before U+FF5E in UTF-16 code units, after it in UTF-8.
+    const orderSkills = path.join(root, 'order', 'codex-home', 'skills');
+    fill(path.join(orderSkills, '\u{1F600}big'), 50_001);
+    const orderLore = writeSkill(orderSkills, '\uFF5Elore');
+    const order = await m.listCodexSkillFiles(homeFor('order'), '');
+    assert.deepStrictEqual([order.paths, order.truncated], [[orderLore], 1],
+      'Names sorted as UTF-8 bytes, as the CLI sorts them: the skill the CLI reads first is found before the scan stops');
+
     m.resetCodexToolChecks();
     const cli = fakeCli();
     const lines = [];

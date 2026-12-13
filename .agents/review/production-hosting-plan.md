@@ -1800,9 +1800,11 @@ implementing agent):
      order of a thousand.
    - Cost: those skills stay selectable by a player's `$name`, which brings
      the skill's whole `SKILL.md` into the turn. `/admin` and the log say so.
-   - A scan that stops early is still reported, but since hst-36 it lets no
-     skill escape on 0.165.0 or 0.174.0. The scan walks as the CLI does,
-     reads each folder once, and has the larger allowance.
+   - A scan that stops early is still reported. Since hst-36 and hst-40 it
+     lets no skill escape, as far as the 0.165.0 and 0.174.0 source shows. The
+     scan walks as the CLI does: same order, each folder once, broken links
+     left out. It also has the larger allowance. Untested edges: names that
+     are not valid UTF-8, and file systems that report no entry types.
    - Target today: does not arise (5 skills, 72 entries).
 3. **The account's static model catalog (hst-26).**
    - Condition: the account's `config.toml` names a `model_catalog_json`.
@@ -1920,7 +1922,9 @@ pinned to `rust-v0.165.0`. Verdict: not acceptable.
   - **hst-36 (Codex's note on item 2), fixed.** The skill scan now reads
     each folder once by its resolved path, as the CLI does. With the CLI's
     order and a larger allowance, a scan that stops early means the CLI
-    stopped earlier, so on 0.165.0 and 0.174.0 no skill escapes through it.
+    stopped earlier, so on 0.165.0 and 0.174.0 no skill escapes through it
+    (corrected by hst-40: only once broken links are left out before counting
+    and names sorted by UTF-8 bytes; untested edges remain).
     The CLI's 2,000-folder cap cannot hide a folder, so it is not mirrored.
     The test fails without the deduplication.
 - **Record corrections:** hst-8's index row (the late `.env` is on the
@@ -1953,3 +1957,8 @@ not acceptable.
   - **hst-38 (T2, HIGH), admitted, fixed.** The guard before the catalog
     request is restored, and the one after it (hst-32) kept. Each side has a
     test that fails without its guard.
+  - **hst-40 (T4, MEDIUM), admitted, fixed.** Links are counted only once
+    they resolve, and names are sorted by UTF-8 bytes, as the CLI does. Both
+    counterexamples are fixtures, and each fails when its part is undone.
+    The coverage claim is corrected in the plan, the README, hst-23 and
+    hst-36.

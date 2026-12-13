@@ -97,4 +97,7 @@ The log said a skill in the unscanned part "could not be turned off". It now say
 off", as `/admin` says: the wide fixture's only skill was in fact excluded. The walk's comment no longer
 promises complete CLI coverage. It states what holds since hst-36 (each folder read once): the scan
 counts no more entries than the CLI over the same stretch, and its allowance is larger, so a scan that
-stops early means the CLI stopped earlier.
+stops early means the CLI stopped earlier. (Corrected by Codex's fifth confirmation and hst-40: that
+was not yet true. The scan counted broken links that the CLI leaves out, and it sorted names by UTF-16
+code units, not UTF-8 bytes. Since hst-40 it holds as far as the source shows, apart from the untested
+edges named there.)
