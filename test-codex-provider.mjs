@@ -1818,7 +1818,9 @@ async function testLargeSkillTrees(m) {
 // named by a player or not: discovery stays in the fresh working folder.
 async function testAncestorProjectFiles(m) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aetheria-codex-ancestors-'));
-  const savedTmpdir = process.env.TMPDIR;
+  // os.tmpdir() reads TMPDIR on POSIX and TEMP, then TMP, on Windows.
+  const tmpVars = process.platform === 'win32' ? ['TEMP', 'TMP'] : ['TMPDIR'];
+  const savedTmp = tmpVars.map(name => [name, process.env[name]]);
   try {
     const shared = path.join(root, 'shared-tmp');
     fs.mkdirSync(path.join(shared, '.git'), { recursive: true });
@@ -1829,7 +1831,7 @@ async function testAncestorProjectFiles(m) {
     }
     fs.writeFileSync(path.join(shared, 'AGENTS.md'), 'PLANTED_INSTRUCTIONS');
     const env = { ...SERVER_ENV, HOME: path.join(root, 'home'), CODEX_HOME: path.join(root, 'codex-home') };
-    process.env.TMPDIR = shared;
+    for (const name of tmpVars) process.env[name] = shared;
     m.resetCodexToolChecks();
     const cli = fakeCli();
     assert.strictEqual(await m.callCodex({
@@ -1844,8 +1846,10 @@ async function testAncestorProjectFiles(m) {
       assert.strictEqual(argValue(call.args, 'project_root_markers'), '[]', 'The check and the turn both keep discovery in the folder');
     }
   } finally {
-    if (savedTmpdir === undefined) delete process.env.TMPDIR;
-    else process.env.TMPDIR = savedTmpdir;
+    for (const [name, value] of savedTmp) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
     m.resetCodexToolChecks();
     fs.rmSync(root, { recursive: true, force: true });
   }

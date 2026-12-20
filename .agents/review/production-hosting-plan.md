@@ -2076,3 +2076,12 @@ provider is unchanged. One commit each, not reviewed:
   On Windows the runner signals the child alone, by design, and the test now
   asserts that sequence there. With the escalation to `SIGKILL` removed, the
   Windows assertion fails.
+- **hst-44 (MEDIUM), fixed.** `testAncestorProjectFiles` (hst-21) moved the
+  temporary directory with `TMPDIR`, which Windows ignores, so its working
+  folder never lay under the planted files there. It now sets `TEMP` and
+  `TMP` on Windows. With the discovery pin removed, the test, run alone,
+  now fails on Windows.
+
+With both, `node test.js` passes on Windows, hst-1's junction test included.
+Neither change was run on Linux or macOS in that session; the lines POSIX
+runs are unchanged in hst-43, and hst-44 still sets `TMPDIR` alone there.

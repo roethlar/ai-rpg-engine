@@ -12,6 +12,7 @@ provider is unchanged. Dispositions are in `.agents/review/production-hosting-pl
 | ID | Severity | Impact (one line) | Status | Branch | Reviewer |
 |---|---|---|---|---|---|
 | hst-43 | MEDIUM | `node test.js` fails on Windows: the timeout test expects process-group signals the runner never sends there | `[~]` fixed; not reviewed | `master` | none (a Windows run) |
+| hst-44 | MEDIUM | `node test.js` fails on Windows: the planted-folder test moves the temporary directory with a variable Windows ignores | `[~]` fixed; not reviewed | `master` | none (a Windows run) |
 
 ## Codereview — Codex's fifth confirmation, gpt-6.3-astra at max (2026-12-13)
 
