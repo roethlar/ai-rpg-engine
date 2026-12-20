@@ -6,6 +6,259 @@ state — never read it to answer "what is true now".
 
 ---
 
+## Rotated 2026-12-20 (drift, evidence at `2c24e52`)
+
+Landed and superseded entries follow verbatim. The first two hosting entries are superseded by the
+Status of `.agents/review/production-hosting-plan.md`; their push-state wording is history, not a
+record to refresh. The npm and Node entries are landed. The 2026-09-08 handoff is superseded by later
+ones. The two stopped pilots and the latency incident are concluded, and their result records stay
+authoritative. The class-experience entry is landed, and its plan owns the evidence. The IBP-2
+entry's "deliberately uncommitted" basis was falsified on master (the files are tracked); what
+remains of it is in `.agents/state.md`, Blockers.
+
+- **THE OWNER SAID GO ON 2026-12-20 TO PUBLISH MASTER TO BOTH REMOTES; THE HOSTING ENTRY BELOW IS
+  BEHIND.** The Status of `.agents/review/production-hosting-plan.md` owns what happened after that
+  entry was written: the owner's 2026-12-13 "yes", phase 2 (pushed to the Gitea copy, installed on the
+  host, the preflight passed there), and the 2026-12-20 go. Where the entry below says "not pushed",
+  "phase 1 in progress" or "Next: the owner's one decision", the plan's Status is the truth. Under the
+  2026-12-20 go the three newest commits were rewritten (one named two of the owner's machines in its
+  message and diff; file contents are unchanged), the Gitea copy's master was force-updated, the suite
+  was fixed on Windows (hst-43, hst-44; `node test.js` passes there), and master goes to both remotes.
+  As of `6e0982d` both remotes held that commit (`git ls-remote`, 2026-12-20) and nothing is in
+  flight. hst-43 and hst-44 are unreviewed; the browser suite and Linux/macOS were not run. A clone that still
+  holds the old tip `abfb147` must be reset to the remote's master, never merged or pushed. Not done:
+  rewriting the entry below and rotating its review history to the archive.
+
+- **PRODUCTION HOSTING IS APPROVED; PHASE 1 (BUILD) IN PROGRESS (go 2026-12-12).** The owner
+  asked to run the app as an always-on service on one of the owner's own servers and list it in
+  the owner's portal. `.agents/review/production-hosting-plan.md` owns the app-side scope
+  (entry-point guard, health endpoint, hosting docs, a Codex subscription provider), its
+  decisions H1–H6 (ruled 2026-12-12: both secrets stay on the server; Codex is phase 1; no agent
+  live check; the open items do not block hosting; Codex gives plain replies, in its read-only
+  sandbox where plausible; the one other test player's turns may use the owner's
+  subscriptions) and the owner's go of 2026-12-12 with its scope (its Status). A0, A1 and A2 are built,
+  committed here and not pushed (the plan's Implementation record has the evidence); phase 2 pushes to the owner's private Gitea copy (never the public mirror) and deploys. A5 (Codex) was blocked on the live Codex turns its evidence gates C1 and C2
+  need (2026-09-08 decision); the owner approved them later on 2026-12-12 ("yes", up to ten
+  turns) and named the reviewers ("yes" to Fable and Codex reviewing the app's changes; the
+  2026-07-26 opt-in). A5 is built: its gates C1 and C2 (3 of the 10 live turns; the tool
+  override and the read-only sandbox combine) and the Codex provider, committed here and not
+  pushed (the plan's Implementation record has the evidence). Fable reviewed A0–A2 (pinned to
+  `9b11bf8`) and then A5 (`9b11bf8..e8a8ad0`); both came back acceptable with changes. Its
+  five findings are fixed, one commit each, all local:
+  - hst-1, the suite on Windows;
+  - hst-2, the example unit's production check;
+  - hst-3, the first-time database's owner;
+  - hst-4, the account's Codex instructions and skills, now detected and shown, not prevented;
+  - hst-5, a rejected configuration no longer reported as a missing sign-in.
+
+  Fable's second pass verified hst-1 to hst-3. Codex's review over `f19013c..e6360a1` closed
+  hst-1 to hst-5 but was not acceptable: five HIGH findings, all admitted and fixed one commit
+  each, none re-reviewed:
+  - hst-6, image generation hidden from the tool check (C2's record is corrected);
+  - hst-7, a stored check outliving the system configuration;
+  - hst-8, the Codex home's `.env`, now a refusal;
+  - hst-9, `$name` skill mentions, host skills now kept out;
+  - hst-10, mismatched credential stores.
+
+  Codex's confirmation over `e6360a1..542376b` closed hst-6 and found the rest partly closed,
+  plus four new findings. Its core point: the probe and the game's turn were separately
+  configured processes. All are fixed, one commit each, not re-reviewed:
+  - hst-7 to hst-10 reopened and fixed again (a change during a call, a `.env` around every
+    spawn, a scan as deep as the CLI's, the sign-in enforced by the generation's own run);
+  - hst-11, the generation's provider pinned, and system settings no pin can override refused;
+  - hst-12, the login policy pinned, and system login policies refused, so no run can log the
+    account out;
+  - hst-13, one shared preflight (`codexPreflight`), which the phase-2 recipe now calls;
+  - hst-14, the skill list bounded under Linux's per-argument limit.
+
+  Codex's second confirmation (`542376b..dd708cf`) closed hst-13 and hst-14, but was not
+  acceptable. It found hst-7 to hst-12 partly closed, and raised M1–M6 (hst-15 to hst-20). The
+  implementing agent added hst-21 (skills above the working folder under `/tmp`).
+  - Fixed: hst-19 only (the host check now gives each model a turn's deadline, in a fresh
+    session).
+  - Held, because a design question is with the owner: hst-15 to hst-18, hst-20, hst-21, and
+    the residuals of hst-7 to hst-12.
+
+  The plan's Review section and `.agents/review/index.md` hold them, with an assessment of the
+  owner's question; active review loop: see that index. No further live turn was used (3 of
+  10).
+
+  Owner ruling, 2026-12-12 (plan H7; the 2026-12-12 decision): asked about the two rules, the
+  owner answered "what did we decide for Claude? codex should get the same process." The two
+  rules are not adopted. Codex runs on the owner's own Codex install and sign-in (no separate
+  home or login), isolated by the same means as the Claude Code provider. Guarding beyond the
+  Claude Code provider's is an accepted residual; where Codex is less isolated, the gap is fixed
+  in the smallest way.
+
+  H7 applied by the implementing agent, all local and not re-reviewed (the plan's Review, "H7
+  applied to the held findings"):
+  - Fixed, being gaps against Claude Code: hst-21 (`project_root_markers=[]`); hst-18's
+    hidden-folder half; hst-8's unset-home residual.
+  - Accepted residuals, not fixed: hst-15, hst-17, hst-20, and the residuals of hst-7, hst-10 and
+    hst-11.
+  - hst-16: its misses accepted, its matcher kept despite narrow false refusals (a flagged judgment
+    call).
+  - Removed: nothing.
+  - Open: hst-22, the account's own `AGENTS.md` reaching every Codex turn with no switch to stop
+    it; it needs a ruling.
+
+  Fable reviewed `ae367b4..e698eba`. It confirmed the three fixes and the accepted residuals, and
+  found two defects, both fixed and not re-reviewed:
+  - hst-23, the skill scan now walks in the CLI's own order and depth and reports a scan that
+    stopped early;
+  - hst-24, the end-to-end test now has a scratch home.
+
+  Also fixed: hst-25, that test's load-sensitive deadline. The over-budget skills (hst-14) are
+  recorded as a parity gap that goes to the owner with hst-22. On the target host today (read by
+  the orchestrating session, no credential read) neither arises: Codex 0.165.0, no `/etc/codex`,
+  no `AGENTS.md`, `AGENTS.override.md` or `.env` in the account's Codex home, and 5 skills.
+
+  Codex's third confirmation (`ae367b4..c4ecc9f`) was not acceptable. It closed hst-21, hst-8,
+  hst-23, hst-24 and hst-25, disputed several H7 parity judgments, and raised N1–N6 (hst-26 to
+  hst-31). Handled, one commit each, not re-reviewed:
+  - fixed: hst-26 (catalog discovery pinned to OpenAI's addresses), hst-27 (local change
+    detection under a cloud bundle), hst-28 (policy re-checked before every tool check),
+    hst-29 (a skill installed during the check ends the call), hst-30 (personal-access-token and
+    access-token sign-ins refused by name), hst-31 (the hidden-folder test tightened);
+  - corrected: hst-23's wording and coverage claim, hst-8's test, hst-21's record, and the
+    disputed parity judgments (most were Codex-specific, not shared).
+
+  Codex's fourth confirmation (`c4ecc9f..bb74e2a`) was not acceptable. It closed hst-30 and
+  hst-31 and raised P1–P4 (hst-32 to hst-35). Handled, one commit each, not re-reviewed:
+  - fixed: hst-35 (skills compared after the last probe, in the host check too), hst-34 (a
+    cloud-cache renewal is no change), hst-32 (the policy guard reads the bytes its check is
+    keyed to), hst-36 (each skills folder read once, as the CLI does);
+  - recorded: hst-33, where the owner switching sign-in during a turn deletes the new sign-in, now
+    shown in the race test; corrections to hst-8, hst-10, hst-23, hst-28 and hst-30.
+
+  At the owner's request one more round ran on `gpt-6.3-astra` at max (Codex's fifth
+  confirmation, `bb74e2a..6e15952`): not acceptable. It closed P3, P4 and hst-36's aliasing, and
+  raised T1–T6 (hst-37 to hst-42). Handled, one commit each, not re-reviewed:
+  - fixed: hst-37 (the policy re-fingerprinted after the final skill scan), hst-38 (the guard
+    before the catalog request restored), hst-40 (links counted only once they resolve; names
+    sorted as UTF-8), hst-41 (one fresh host check after the cloud cache first appears), hst-42
+    (the cloud cache's shape checked before normalising);
+  - recorded: hst-39, a cloud credential-store requirement (owner list 6e).
+
+  The owner list (the plan's Review, "The owner list") is corrected. Each item separates what was
+  observed on the target from what is unknown. The one fact the owner can supply is whether the
+  account's ChatGPT plan receives cloud policy: in 0.165.0, Business, Enterprise, Edu and Sci
+  workspaces do; Free, Go, Plus, Pro and Team do not. On the target today, items 4 and 6c can
+  arise through the owner's own concurrent changes. Items 5, 6a, 6d and 6e depend on that plan.
+
+  Next: the owner's one decision on the list (put by the orchestrating session). Then phase 2,
+  which includes running `codexPreflight` on the host's own CLI (0.165.0) before players use it.
+  The 2026-12-12 decision records the key-rights auth workstream as
+  next. The host side lives in the owner's private host-configuration repository, never here
+  (public mirror). Hosting does not make the game shipped or validated. Open item, not hosting
+  work: the Docker image can carry a configured checkout's `.env` and local data (that plan's
+  "Docker, recorded for a separate plan").
+
+- **Root npm advisories cleared (2026-10-23, owner sweep go).** `npm audit fix`
+  (no `--force`, no package.json change) moved express 4.22.3, body-parser
+  1.20.9, proxy-addr 2.0.8, qs 6.16.1, tar 7.5.22 and undici 6.29.1 within
+  their majors; root `npm audit` now reports 0. sqlite3 6.0.1 and its
+  `allowScripts` key are unchanged. `npm test` passes on Node 26.12.1.
+  `desktop/` audit was already clean.
+
+- **Node runtime moved off EOL Node 20 (2026-10-23, owner go).** The October
+  2026 Node security release (CVE-2026-111497, a Brotli decoder RCE reachable
+  through the server's outbound `fetch()`) has no Node 20 fix. The Dockerfile
+  base is now `node:22-slim` and `engines.node` is `>=22.23.4`. `npm ci` and
+  `npm test` pass on Node 26.12.1. Not run: a Docker build (no container
+  runtime on the authoring host). Rebuild with `docker compose build --pull`,
+  and check that sqlite3 builds on the new base. Hosts running `npm start` or
+  the desktop shell need Node 22.23.4+. Optional hardening, not approved and
+  not done: in non-production mode, request-supplied `baseUrl`/`ollamaUrl` let
+  callers choose outbound endpoints.
+
+- **HANDOFF AS OF `e468645` (2026-09-08).** Runner isolation and its diagnostic
+  dispatch guard are committed; verification evidence is in
+  `.agents/review/class-gameplay-verification/isolation-results.md`. No test or
+  live inference process remains running. The thread goal is blocked on explicit
+  approval for the proposed gameplay-only local run, not on implementation.
+  Handoff is not that approval. No production change, new model call, model
+  substitution or automatic retry is authorized.
+
+- **CORRECTED LOCAL PILOT STOPPED DURING CREATION (2026-09-08).** After the concrete failed-run
+  report and focused corrective proposal, the owner directed continued work rather than idle
+  status. `.agents/review/class-gameplay-correction-plan.md` owns ritual-phase context,
+  response bounds/envelopes and runner input/timeout fixes, regression proofs and separate
+  commits. Preserve game guards and the previous failed evidence. No model call was part of
+  corrective implementation; the later explicit corrected-run go below is separate.
+  Ritual-phase context now passes focused real-working checks and the full offline unit/browser
+  suites. The response bound is now explicit with field-specific repair feedback, and its
+  captured-response regression passes. Conservative response envelopes are integrated with
+  exact schema/review guards intact; the final full offline suites pass. Runner draft validation,
+  request-abort handling, inference cancellation, application settlement and Markdown comparison
+  now pass actual offline browser/fake-transport regressions and restored mutation proofs.
+  The correction plan owns full offline evidence and the consumed one-run authorization.
+  `.agents/review/class-gameplay-verification/rerun-results.md` owns the separate result:
+  two Muse setup dispatches, zero Qwen calls, zero gameplay inputs. Browser creation aborted
+  at its 300-second limit during the opening request. Known usage is 778 prompt / 2,855 generated
+  tokens from the outline only; cancelled-request usage is unknown. The corrected runner
+  cancelled transport and settled/closed cleanly; read-only storage checks found no new live
+  campaign. All class episodes remain unplayed with this configuration. Next recommendation:
+  separate authored-scene gameplay testing from live creation, with independently bounded
+  episode failure handling proven offline before any new explicitly bounded live run.
+  The later diagnostic-only authority above is separate. No further live rerun,
+  model change, tuning or cloud call is authorized.
+
+- **LOCAL-MODEL GAMEPLAY PILOT STOPPED WITHOUT A COMPLETED EXCHANGE (2026-09-08).** The owner rejected the
+  paid-cloud lineup, supplied `qwen3.8:27b-mlx` and `muse-glimmer:30b-mlx`, and said "use those".
+  `.agents/review/class-gameplay-verification-plan.md` owns the selected local models, three
+  episodes/eight submissions, 60-dispatch cap, no-provider coverage, stop rules and evidence
+  limits. That pilot authorized no cloud fallback, paid calls, downloads or production changes;
+  the later offline corrective authority is separate and recorded above.
+  `.agents/review/class-gameplay-verification/results.md` owns the outcome: eight local Qwen
+  dispatches, two inputs, no Muse dispatch reached and no completed turn. Support output was
+  malformed; Recall options contradicted deterministic preliminary workings, and repair ran
+  past the browser timeout. The runner also supplied an overlong creation concept and failed
+  to handle the disconnected request. Its disposable processes are closed. Read-only checks of
+  its temporary DB confirm both worlds unchanged, no checks/operations or resource charges.
+  Offline unit/browser coverage still passes but is not live gameplay validation. Preserve
+  these adverse results. No production fix or rerun is authorized by unused pilot allowance.
+  Do not ask the owner to repeat the model selection or silently replace a model.
+
+- **THE LATENCY TEST WAS UNAPPROVED AND REJECTED AS VALID EVIDENCE (2026-09-08).** The agent
+  spent live calls on an unapproved single-model test plan without establishing the intended
+  Council configuration. `.agents/review/council-latency-profile.md` owns the incident and retained
+  audit measurements, not accepted performance/fun evidence. The optimization recommendation
+  and proposed Referee benchmark are withdrawn. The correction go authorized record repair;
+  later local-pilot authority above does not rehabilitate that test. The live-test authorization
+  correction in `.agents/decisions.md` owns the future approval boundary.
+
+- **THE AUTHORIZED CLASS EXPERIENCE IS IMPLEMENTED AND VERIFIED.** The owner's 2026-09-07
+  "all gos are given" supersedes older planning-only/code-unapproved wording within
+  `.agents/review/class-experience-implementation-plan.md`, not unrelated security work,
+  destructive actions or external review. All eight required end states and the final completion
+  audit's follow-through are complete; that plan owns current evidence.
+  All 24 packages and levels 1-10 now connect authored creation, the single composer, signed d100
+  Council turns, versioned effects, NPC consequences, progression and exact v4 lifecycle storage.
+  Routine Magic Missile/Fireball casts stand alone. Exceptional rituals, actual fallen-NPC revival,
+  teleport consent, external-route journeys, revisits and Rider passengers have integrated tests.
+  Sheets expose real uses, preparations, conditions and ritual progress without another picker.
+  Final `node test.js` and `npm run test:browser` pass with all new integration runners wired.
+  Guard mutations were restored. The refreshed disposable loopback preview was verified at
+  desktop/mobile sizes. `.agents/review/class-runtime-experience-evidence.md` distinguishes
+  provider-stubbed integration from bounded original-provider probes: live creation/export,
+  ordinary movement/table talk, and an authored-setup live Magic Missile cast with real RNG.
+  The completed cast took 23.3 seconds and resolved a real miss; Fireball's live follow-up was
+  skipped at the call budget.
+  No current-system willing-player enjoyment verdict or Base/Advanced promotion is established.
+  The audit's gaps are closed through real creation, progression, Council and storage paths:
+  Rider hull damage, vehicle-scale targets, loss and replacement; Catalyst NPC cue triggers;
+  Partner Scout destination discovery; and Mobile Bastion relocation without an unsupported
+  repair promise. Ordinary actions accept the same strict current party-NPC consent as
+  Council/effects. Dedicated integration records own their guard proofs. No owner class-by-class
+  review or playtest participation is required.
+  Copied class arrivals now bind their baseline inventory and companion/vehicle identities to
+  the actual destination world in the same creation/join transaction. The baseline binding record
+  owns real roundtrip and source-preservation evidence; already malformed development copies
+  remain explicitly incompatible rather than receiving guessed identity repairs.
+
+- **THE REJECTED IBP-2 RUNNER IS DELIBERATELY UNCOMMITTED AND MUST NOT BE CLEANED UP.** The modified `README.md`/`verify.mjs` and untracked `app.js`/`index.html`/`styles.css` under `.agents/review/interaction-burden-playtest-harness/` are the owner-rejected menu-driven runner, held untouched pending explicit disposal authority (2026-08-02 decision in `.agents/decisions.md`). Do not resume it, commit it, stash it, or delete it. Committed IBP-1 remains evidence. The completed and owner-accepted ability-keyword composer prototype that this working tree accompanied is rotated to `docs/history/state-archive.md`; the landed production slices below supersede its no-integration clause.
+
 ## Rotated 2026-09-05 (drift, evidence at `af69a85`)
 
 Completed implementation, superseded review transport, and duplicated decision summaries follow
