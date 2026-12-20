@@ -3,6 +3,16 @@
 Current workflow: see the 2026-07-26 cross-harness review decision in `.agents/decisions.md`.
 Per-finding detail: see `.agents/review/findings/<id>.md`.
 
+## The suite's first run on Windows (2026-12-20)
+
+No reviewer. Found by running `node test.js` on Windows (Node 26.12.1) before master was published to the public
+mirror; hst-1's record notes that the hosting work's suite had not been run there. The tests assumed POSIX, and the
+provider is unchanged. Dispositions are in `.agents/review/production-hosting-plan.md`, Review.
+
+| ID | Severity | Impact (one line) | Status | Branch | Reviewer |
+|---|---|---|---|---|---|
+| hst-43 | MEDIUM | `node test.js` fails on Windows: the timeout test expects process-group signals the runner never sends there | `[~]` fixed; not reviewed | `master` | none (a Windows run) |
+
 ## Codereview — Codex's fifth confirmation, gpt-6.3-astra at max (2026-12-13)
 
 Codex (`gpt-6.3-astra`, max, at the owner's request) over `bb74e2a..6e15952`: not acceptable. It closed P3, P4

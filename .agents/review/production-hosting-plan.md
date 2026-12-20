@@ -2064,3 +2064,15 @@ not acceptable.
   availability costs no longer read `auth.json` as proof of a usable
   sign-in. The one fact the owner can supply is named: whether the account's
   plan receives cloud policy.
+
+### The suite's first run on Windows, 2026-12-20
+
+Before master was published to the public mirror, `node test.js` was run on
+Windows (Node 26.12.1). hst-1's record notes that the hosting work's suite
+had not been run there. It failed in Codex tests that assumed POSIX. The
+provider is unchanged. One commit each, not reviewed:
+
+- **hst-43 (MEDIUM), fixed.** `testGroupWait` expected process-group signals.
+  On Windows the runner signals the child alone, by design, and the test now
+  asserts that sequence there. With the escalation to `SIGKILL` removed, the
+  Windows assertion fails.

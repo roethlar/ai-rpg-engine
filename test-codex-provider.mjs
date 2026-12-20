@@ -1120,6 +1120,13 @@ async function testGroupWait(m) {
     slow.events.push(`settled ${error.code}`);
     return error.code === 'TIMEOUT' && error.transient === true;
   });
+  if (process.platform === 'win32') {
+    // Process groups are POSIX. On Windows the runner signals the child alone
+    // and has no group to wait for, so a group that will not exit cannot arise.
+    assert.deepStrictEqual(slow.events, ['child.kill SIGTERM', 'child.kill SIGKILL', 'settled TIMEOUT'],
+      'On Windows a timeout signals the child alone, escalates, and settles');
+    return;
+  }
   assert.deepStrictEqual(slow.events, ['kill -4242 SIGTERM', 'kill -4242 SIGKILL', 'group gone', 'settled TIMEOUT'],
     'A timeout signals the group, escalates, and settles only after the group is gone');
   const stuck = fakeGroup(Infinity);
