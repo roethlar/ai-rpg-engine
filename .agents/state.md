@@ -6,6 +6,17 @@ to `docs/history/state-archive.md`.
 
 ## Now
 
+- **THE OWNER SAID GO ON 2026-12-20 TO PUBLISH MASTER TO BOTH REMOTES; THE HOSTING ENTRY BELOW IS
+  BEHIND.** The Status of `.agents/review/production-hosting-plan.md` owns what happened after that
+  entry was written: the owner's 2026-12-13 "yes", phase 2 (pushed to the Gitea copy, installed on the
+  host, the preflight passed there), and the 2026-12-20 go. Where the entry below says "not pushed",
+  "phase 1 in progress" or "Next: the owner's one decision", the plan's Status is the truth. Under the
+  2026-12-20 go the three newest commits were rewritten (one named two of the owner's machines in its
+  message and diff; file contents are unchanged), the Gitea copy's master was force-updated, the suite
+  was fixed on Windows (hst-43, hst-44; `node test.js` passes there), and master goes to both remotes.
+  Check `git ls-remote` on each remote: this record cannot observe its own push. A clone that still
+  holds the old tip `abfb147` must be reset to the remote's master, never merged or pushed. Not done:
+  rewriting the entry below and rotating its review history to the archive.
 - **PRODUCTION HOSTING IS APPROVED; PHASE 1 (BUILD) IN PROGRESS (go 2026-12-12).** The owner
   asked to run the app as an always-on service on one of the owner's own servers and list it in
   the owner's portal. `.agents/review/production-hosting-plan.md` owns the app-side scope

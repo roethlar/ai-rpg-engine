@@ -29,6 +29,19 @@ version gap it records, the owner answered "yes". Phase 2 then pushed
 preflight passed on the host in the service's own environment (`ok: true`,
 0.177.4, signed in, no tools for `default` and `gpt-6.3-astra`). The
 install's record is in the host repository.
+On 2026-12-20 the owner was told that the public mirror was 76 commits
+behind, that one of those commits named two of the owner's machines in its
+message and diff, and that the suite failed on Windows. The owner said go:
+"yes rewrite on master, force-update master on gitea, and fix the test. then
+push to both remotes." The three newest commits were rewritten into two with
+the same file contents and neutral wording, and the Gitea copy's master was
+force-updated. hst-43 and hst-44 fixed the suite on Windows. Master then goes
+to both remotes, so the public mirror receives the hosting work. For master
+as rewritten, this go replaces "never to the public mirror" above. The rule
+below on host details stands, and this go applies it to commit messages as
+well as tracked files. A clone that still holds the old tip (`abfb147`, with
+`d0f5ee5` and `10d8889` beneath it) must be reset to the remote's master,
+never merged or pushed: those commits carry the names.
 
 **Where the host side lives.** Choosing the server, its account, service unit,
 data location, backups, upgrade scripts, root steps and the portal entry is
