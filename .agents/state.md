@@ -14,7 +14,8 @@ to `docs/history/state-archive.md`.
   2026-12-20 go the three newest commits were rewritten (one named two of the owner's machines in its
   message and diff; file contents are unchanged), the Gitea copy's master was force-updated, the suite
   was fixed on Windows (hst-43, hst-44; `node test.js` passes there), and master goes to both remotes.
-  Check `git ls-remote` on each remote: this record cannot observe its own push. A clone that still
+  As of `6e0982d` both remotes held that commit (`git ls-remote`, 2026-12-20) and nothing is in
+  flight. hst-43 and hst-44 are unreviewed; the browser suite and Linux/macOS were not run. A clone that still
   holds the old tip `abfb147` must be reset to the remote's master, never merged or pushed. Not done:
   rewriting the entry below and rotating its review history to the archive.
 - **PRODUCTION HOSTING IS APPROVED; PHASE 1 (BUILD) IN PROGRESS (go 2026-12-12).** The owner
@@ -354,6 +355,14 @@ to `docs/history/state-archive.md`.
   field crosses a seat payload, audio, or error boundary.
 
 ## Next
+
+**NEXT AS OF `6e0982d` (2026-12-20):** Nothing is in flight. Proposed to the owner and not yet
+answered: the state-hygiene sweep (`playbook drift`) to rewrite the stale hosting entry in Now and
+rotate its review history. Do not start it without the owner's word. An owner action, not an
+agent's: reset any other clone that pulled between 2026-12-13 and the rewrite (the first Now entry
+says why). The key-rights auth workstream is recorded as next after hosting; it has no plan yet,
+and its open question (whose key) is under H1 in `.agents/review/production-hosting-plan.md`. The
+older item below still stands.
 
 **NEXT AS OF `e468645`:** Obtain the pending explicit approval for the single
 gameplay-only run in `.agents/review/class-gameplay-isolation-plan.md`. After
